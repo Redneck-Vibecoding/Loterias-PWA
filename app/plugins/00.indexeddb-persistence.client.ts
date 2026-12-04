@@ -8,10 +8,14 @@ export default defineNuxtPlugin(async () => {
   try {
     const lotteryStore = useLotteryStore()
     const settingsStore = useSettingsStore()
+    const sorteosStore = useSorteosStore()
 
     const [tickets, settings] = await Promise.all([
       getTickets(),
-      getSettings()
+      getSettings(),
+      sorteosStore.cargar().catch((err) => {
+        console.error('Error loading sorteos from IndexedDB:', err)
+      })
     ])
 
     if (tickets && Array.isArray(tickets)) {

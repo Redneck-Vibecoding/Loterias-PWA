@@ -1,0 +1,238 @@
+import { describe, expect, it } from 'vitest'
+import type { LotteryTicket } from '~/stores/lottery'
+import type { Sorteo } from '~/types/sorteo'
+import {
+  adaptTicketsToCheckable,
+  adaptTicketToCheckable,
+  getPrizeClaimInfo,
+  mapTicketStatusToVerificationState,
+  mapVerificationStateToTicketStatus,
+  normalizeCheckableGame,
+  normalizeDrawDate,
+  parseTicketNumbers
+} from '~/utils/comprobacion/adaptador'
+import { comprobarBoleto } from '~/utils/comprobacion/comprobar'
+
+const makeTicket = (overrides: Partial<LotteryTicket> = {}): LotteryTicket => ({
+  id: 'ticket-1',
+  title: 'Primitiva Sabado',
+  organization: 'onlae',
+  game: 'primitiva',
+  gameName: 'La Primitiva',
+  date: '2026-10-10',
+  drawDate: '2026-10-10',
+  numbers: '03 07 15 42 43 49 (R: 9)',
+  betsCount: 1,
+  cost: 1,
+  status: 'pending',
+  prize: 0,
+  createdAt: '2026-10-10T10:00:00.000Z',
+  updatedAt: '2026-10-10T10:00:00.000Z',
+  ...overrides
+})
+
+describe('normalizeCheckableGame', () => {
+  it('normalizes supported SELAE games regardless of accents or casing', () => {
+    expect(normalizeCheckableGame('primitiva')).toBe('primitiva')
+    expect(normalizeCheckableGame('other', 'La Primitiva')).toBe('primitiva')
+    expect(normalizeCheckableGame('bonoloto')).toBe('bonoloto')
+    expect(normalizeCheckableGame('BonoLoto')).toBe('bonoloto')
+    expect(normalizeCheckableGame('euromillones')).toBe('euromillones')
+    expect(normalizeCheckableGame('custom', 'EuroMillónes')).toBe('euromillones')
+  })
+
+  it('ignores unsupported games cleanly by returning null', () => {
+    expect(normalizeCheckableGame('gordo_primitiva', 'El Gordo de la Primitiva')).toBeNull()
+    expect(normalizeCheckableGame('nacional', 'Lotería Nacional')).toBeNull()
+    expect(normalizeCheckableGame('cuponazo', 'Cuponazo')).toBeNull()
+    expect(normalizeCheckableGame('quiniela')).toBeNull()
+    expect(normalizeCheckableGame('rifas')).toBeNull()
+    expect(normalizeCheckableGame('')).toBeNull()
+  })
+})
+
+describe('normalizeDrawDate', () => {
+  it('extracts YYYY-MM-DD from drawDate or falls back to registration date', () => {
+    expect(normalizeDrawDate('2026-10-10T21:30:00Z', '2026-10-08')).toBe('2026-10-10')
+    expect(normalizeDrawDate(undefined, '2026-10-08')).toBe('2026-10-08')
+    expect(normalizeDrawDate('', '')).toBe('')
+    expect(normalizeDrawDate('not-a-date')).toBe('')
+  })
+})
+
+describe('parseTicketNumbers', () => {
+  it('parses single and multiple Primitiva/Bonoloto bets with reintegro and ignores Joker', () => {
+    const parsed = parseTicketNumbers(
+      '03 07 15 42 43 49\n01 02 04 05 06 08 (R: 7), Joker: 1234567',
+      'primitiva'
+    )
+
+    expect(parsed.refund).toBe(7)
+    expect(parsed.bets).toEqual([
+      { numeros: [3, 7, 15, 42, 43, 49] },
+      { numeros: [1, 2, 4, 5, 6, 8] }
+    ])
+  })
+
+  it('parses semicolon-separated bets and Reintegro= notation', () => {
+    const parsed = parseTicketNumbers('4 15 23 38 42 49; 1 10 20 30 40 48 Reintegro: 5', 'bonoloto')
+
+    expect(parsed.refund).toBe(5)
+    expect(parsed.bets).toHaveLength(2)
+    expect(parsed.bets[1]!.numeros).toEqual([1, 10, 20, 30, 40, 48])
+  })
+
+  it('parses Euromillones main numbers and stars and strips El Millón codes', () => {
+    const parsed = parseTicketNumbers(
+      '05 29 33 45 47 + 05 08 (El Millón: ZBC12345)\n01 12 24 36 50 estrellas: 02 11',
+      'euromillones'
+    )
+
+    expect(parsed.refund).toBeUndefined()
+    expect(parsed.bets).toEqual([
+      { numeros: [5, 29, 33, 45, 47], estrellas: [5, 8] },
+      { numeros: [1, 12, 24, 36, 50], estrellas: [2, 11] }
+    ])
+  })
+
+  it('returns empty bets for missing or blank strings', () => {
+    expect(parseTicketNumbers('', 'primitiva')).toEqual({ bets: [] })
+    expect(parseTicketNumbers('   ', 'euromillones')).toEqual({ bets: [] })
+    expect(parseTicketNumbers(undefined, 'bonoloto')).toEqual({ bets: [] })
+  })
+})
+
+describe('status mapping and ticket adaptation', () => {
+  it('maps LotteryStatus <-> EstadoComprobacion bidirectionally', () => {
+    expect(mapTicketStatusToVerificationState('pending')).toBe('pendiente')
+    expect(mapTicketStatusToVerificationState('won')).toBe('premiado')
+    expect(mapTicketStatusToVerificationState('refund')).toBe('reintegro')
+    expect(mapTicketStatusToVerificationState('lost')).toBe('no_premiado')
+
+    expect(mapVerificationStateToTicketStatus('pendiente')).toBe('pending')
+    expect(mapVerificationStateToTicketStatus('premiado')).toBe('won')
+    expect(mapVerificationStateToTicketStatus('reintegro')).toBe('refund')
+    expect(mapVerificationStateToTicketStatus('no_premiado')).toBe('lost')
+    expect(mapVerificationStateToTicketStatus('revisar')).toBe('pending')
+  })
+
+  it('marks unverified, OCR-extracted and legacy tickets as verificado=false', () => {
+    const legacy = adaptTicketToCheckable(makeTicket())
+    expect(legacy?.verificado).toBe(false)
+
+    const ocrTicket = adaptTicketToCheckable(
+      makeTicket({ ocrExtracted: true, verified: false })
+    )
+    expect(ocrTicket?.verificado).toBe(false)
+
+    const confirmed = adaptTicketToCheckable(
+      makeTicket({ ocrExtracted: true, verified: true })
+    )
+    expect(confirmed?.verificado).toBe(true)
+  })
+
+  it('filters unsupported games when adapting batches without breaking supported tickets', () => {
+    const adapted = adaptTicketsToCheckable([
+      makeTicket({ id: 't-prim', game: 'primitiva' }),
+      makeTicket({ id: 't-once', game: 'cuponazo', gameName: 'Cuponazo' }),
+      makeTicket({ id: 't-nac', game: 'nacional', gameName: 'Lotería Nacional' }),
+      makeTicket({ id: 't-euro', game: 'euromillones', gameName: 'Euromillones', numbers: '5 29 33 45 47 + 5 8' })
+    ])
+
+    expect(adapted.map(item => item.id)).toEqual(['t-prim', 't-euro'])
+    expect(adapted[1]!.apuestas[0]).toEqual({ numeros: [5, 29, 33, 45, 47], estrellas: [5, 8] })
+  })
+})
+
+describe('getPrizeClaimInfo', () => {
+  it('computes 3-month deadline, expiringSoon and expired states for uncollected prizes', () => {
+    const winning = makeTicket({
+      status: 'won',
+      prize: 120,
+      drawDate: '2026-07-07'
+    })
+
+    // fechaLimiteCobroAprox('primitiva', '2026-07-07') -> '2026-10-08'
+    const normal = getPrizeClaimInfo(winning, '2026-08-01')
+    expect(normal).toEqual({
+      deadlineDate: '2026-10-08',
+      daysRemaining: 68,
+      isExpiringSoon: false,
+      isExpired: false,
+      isCollected: false
+    })
+
+    const expiring = getPrizeClaimInfo(winning, '2026-09-28')
+    expect(expiring?.isExpiringSoon).toBe(true)
+    expect(expiring?.isExpired).toBe(false)
+    expect(expiring?.daysRemaining).toBe(10)
+
+    const expired = getPrizeClaimInfo(winning, '2026-10-12')
+    expect(expired?.isExpiringSoon).toBe(false)
+    expect(expired?.isExpired).toBe(true)
+    expect(expired?.daysRemaining).toBe(-4)
+  })
+
+  it('suppresses expiring/expired warnings once the prize is marked collected', () => {
+    const collected = makeTicket({
+      status: 'refund',
+      prize: 1,
+      drawDate: '2026-07-07',
+      collected: true,
+      collectedAt: '2026-07-10T12:00:00.000Z'
+    })
+
+    const info = getPrizeClaimInfo(collected, '2026-10-20')
+    expect(info?.isCollected).toBe(true)
+    expect(info?.isExpiringSoon).toBe(false)
+    expect(info?.isExpired).toBe(false)
+  })
+
+  it('returns null for pending, lost, or unsupported tickets', () => {
+    expect(getPrizeClaimInfo(makeTicket({ status: 'pending' }), '2026-10-10')).toBeNull()
+    expect(getPrizeClaimInfo(makeTicket({ status: 'lost' }), '2026-10-10')).toBeNull()
+    expect(getPrizeClaimInfo(makeTicket({ status: 'won', game: 'nacional', gameName: 'Nacional' }), '2026-10-10')).toBeNull()
+  })
+})
+
+describe('SELAE rules verification assumptions (documented without altering core engine)', () => {
+  /**
+   * SELAE official rules (Normas de La Primitiva, loteriasyapuestas.es):
+   * A bet matching 6 numbers + reintegro ("Especial") receives BOTH the
+   * 1st category prize AND the Especial category prize (1_500_000 in this fixture).
+   *
+   * The frozen core engine (`comprobar.ts`) currently awards only `'especial'`
+   * plus the 1 EUR ticket-level reintegro (1_000_001). This test documents the
+   * observed behavior so it can be tracked without modifying `comprobar.ts`.
+   */
+  it('documents current Primitiva 6+reintegro engine behavior vs SELAE Especial+1a rule', () => {
+    const sorteo: Sorteo = {
+      id: 'primitiva:2026-10-10',
+      juego: 'primitiva',
+      fecha: '2026-10-10',
+      numeros: [3, 7, 15, 42, 43, 49],
+      complementario: 44,
+      reintegro: 9,
+      premios: [
+        { categoria: 'especial', importe: 1_000_000 },
+        { categoria: '1', importe: 500_000 }
+      ],
+      origen: 'manual',
+      actualizadoEn: '2026-10-11T00:00:00.000Z'
+    }
+
+    const adapted = adaptTicketToCheckable(
+      makeTicket({
+        numbers: '03 07 15 42 43 49 (R: 9)',
+        verified: true
+      })
+    )
+    expect(adapted).not.toBeNull()
+
+    const result = comprobarBoleto(adapted!, sorteo)
+    expect(result.apuestas[0]!.categoria).toBe('especial')
+    // Current unmodified comprobar.ts adds especial (1_000_000) + reintegro (1) = 1_000_001
+    // instead of SELAE's accumulated especial + 1a category (1_500_000).
+    expect(result.premioTotal).toBe(1_000_001)
+  })
+})

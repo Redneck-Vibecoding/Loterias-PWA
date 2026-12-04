@@ -1,3 +1,4 @@
+import { toRaw } from 'vue'
 import { defineStore } from 'pinia'
 import {
   getTickets as persistGetTickets,
@@ -31,6 +32,14 @@ export interface LotteryTicket {
   ticketPhotoType?: string
   ticketPhotoSize?: number
   notes?: string
+  /** True when the user explicitly verified numbers and draw date. */
+  verified?: boolean
+  /** True when numbers were pre-filled via local OCR. */
+  ocrExtracted?: boolean
+  /** True once a winning or refund ticket prize has been collected. */
+  collected?: boolean
+  /** ISO timestamp recorded when the prize was marked as collected. */
+  collectedAt?: string
   createdAt: string
   updatedAt: string
 }
@@ -41,8 +50,7 @@ export interface LotterySaveResult {
 }
 
 const stripPersistedTicketPhoto = (ticket: LotteryTicket): LotteryTicket => {
-  if (!ticket.ticketPhoto) return ticket
-  const { ticketPhoto: _p, ...rest } = ticket
+  const { ticketPhoto: _p, ...rest } = toRaw(ticket)
   return rest as LotteryTicket
 }
 
@@ -217,6 +225,43 @@ export const useLotteryStore = defineStore('lottery', {
 
       ticket.status = status
       ticket.prize = status === 'won' ? Math.max(0, prizeAmount) : (status === 'refund' ? ticket.cost : 0)
+      ticket.updatedAt = new Date().toISOString()
+
+      await persistTicketsSnapshot(this.tickets)
+    },
+
+    async applyVerificationResult(
+      ticketId: string,
+      status: LotteryStatus,
+      prizeAmount: number,
+      options?: { markVerified?: boolean }
+    ): Promise<void> {
+      const ticket = this.tickets.find(t => t.id === ticketId)
+      if (!ticket) return
+
+      ticket.status = status
+      if (status === 'won') {
+        ticket.prize = Math.max(0, prizeAmount)
+      } else if (status === 'refund') {
+        ticket.prize = prizeAmount > 0 ? prizeAmount : ticket.cost
+      } else {
+        ticket.prize = 0
+      }
+
+      if (options?.markVerified) {
+        ticket.verified = true
+      }
+
+      ticket.updatedAt = new Date().toISOString()
+      await persistTicketsSnapshot(this.tickets)
+    },
+
+    async setPrizeCollected(ticketId: string, collected: boolean): Promise<void> {
+      const ticket = this.tickets.find(t => t.id === ticketId)
+      if (!ticket) return
+
+      ticket.collected = collected
+      ticket.collectedAt = collected ? new Date().toISOString() : undefined
       ticket.updatedAt = new Date().toISOString()
 
       await persistTicketsSnapshot(this.tickets)
