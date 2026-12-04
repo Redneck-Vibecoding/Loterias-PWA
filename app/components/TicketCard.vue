@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
 import type { LotteryTicket } from '~/stores/lottery'
+import { getPrizeClaimInfo } from '~/utils/comprobacion/adaptador'
 import {
   LOTTERY_ORGANIZATIONS,
   LOTTERY_STATUSES,
@@ -15,11 +17,13 @@ const emit = defineEmits<{
   (e: 'edit' | 'checkPrize', ticket: LotteryTicket): void
   (e: 'delete', id: string): void
   (e: 'viewPhoto', photoUrl: string, title: string): void
+  (e: 'toggleCollected', ticketId: string, collected: boolean): void
 }>()
 
 const gameDef = computed(() => getGameById(props.ticket.game))
 const orgDef = computed(() => LOTTERY_ORGANIZATIONS[props.ticket.organization] || LOTTERY_ORGANIZATIONS.otros)
 const statusDef = computed(() => LOTTERY_STATUSES[props.ticket.status] || LOTTERY_STATUSES.pending)
+const claimInfo = computed(() => getPrizeClaimInfo(props.ticket))
 
 const netResult = computed(() => {
   if (props.ticket.status === 'pending') return 0
@@ -167,6 +171,40 @@ const handleViewPhoto = () => {
     <p v-if="ticket.notes" class="text-xs text-gray-500 dark:text-gray-400 italic">
       "{{ ticket.notes }}"
     </p>
+
+    <!-- Prize Claim Deadline Banner (SELAE checkable winning/refund tickets) -->
+    <div
+      v-if="claimInfo"
+      class="px-3 py-2 rounded-xl border flex flex-wrap items-center justify-between gap-2 text-xs"
+      :class="claimInfo.isCollected
+        ? 'bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900/50 text-emerald-700 dark:text-emerald-300'
+        : (claimInfo.isExpired
+          ? 'bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300'
+          : (claimInfo.isExpiringSoon
+            ? 'bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200'
+            : 'bg-blue-50/60 dark:bg-blue-950/30 border-blue-100 dark:border-blue-900/50 text-blue-800 dark:text-blue-200'))"
+    >
+      <div class="flex items-center gap-1.5 min-w-0">
+        <UIcon
+          :name="claimInfo.isCollected ? 'i-heroicons-check-badge' : (claimInfo.isExpired || claimInfo.isExpiringSoon ? 'i-heroicons-exclamation-triangle' : 'i-heroicons-clock')"
+          class="size-4 shrink-0"
+        />
+        <span v-if="claimInfo.isCollected" class="font-bold">Premio cobrado</span>
+        <span v-else class="font-semibold truncate">
+          Límite cobro aprox.: {{ claimInfo.deadlineDate }}
+          <template v-if="claimInfo.isExpired"> · Plazo superado</template>
+          <template v-else-if="claimInfo.isExpiringSoon"> · ¡{{ claimInfo.daysRemaining }} días!</template>
+        </span>
+      </div>
+
+      <button
+        type="button"
+        class="font-bold underline cursor-pointer shrink-0"
+        @click="emit('toggleCollected', ticket.id, !claimInfo.isCollected)"
+      >
+        {{ claimInfo.isCollected ? 'Desmarcar' : 'Marcar cobrado' }}
+      </button>
+    </div>
 
     <!-- Financial Breakdown: Gasto, Premio & Balance -->
     <div class="pt-3 border-t border-gray-100 dark:border-gray-800 flex items-center justify-between">

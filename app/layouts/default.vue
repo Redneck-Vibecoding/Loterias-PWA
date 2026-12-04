@@ -11,6 +11,11 @@ const links = [
     to: '/tickets'
   },
   {
+    label: 'Sorteos',
+    icon: 'i-heroicons-clipboard-document-check',
+    to: '/sorteos'
+  },
+  {
     label: 'Estadísticas',
     icon: 'i-heroicons-chart-bar',
     to: '/statistics'

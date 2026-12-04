@@ -53,7 +53,9 @@ const state = reactive({
   ticketPhotoId: undefined as string | undefined,
   ticketPhotoName: undefined as string | undefined,
   ticketPhotoType: undefined as string | undefined,
-  notes: ''
+  notes: '',
+  verified: true,
+  ocrExtracted: false
 })
 
 const costInput = ref('1.00')
@@ -104,6 +106,8 @@ const resetForm = () => {
   state.ticketPhotoName = undefined
   state.ticketPhotoType = undefined
   state.notes = ''
+  state.verified = true
+  state.ocrExtracted = false
   costInput.value = def.defaultCost.toFixed(2)
   prizeInput.value = '0.00'
 }
@@ -127,6 +131,8 @@ watch(() => props.initialData, async (t) => {
     state.ticketPhotoName = t.ticketPhotoName
     state.ticketPhotoType = t.ticketPhotoType
     state.notes = t.notes || ''
+    state.verified = t.verified ?? !t.ocrExtracted
+    state.ocrExtracted = Boolean(t.ocrExtracted)
     costInput.value = t.cost ? t.cost.toFixed(2) : '0.00'
     prizeInput.value = t.prize ? t.prize.toFixed(2) : '0.00'
 
@@ -192,10 +198,12 @@ const runOcrAnalysis = async (imageDataUrl: string) => {
       }
       if (parsed.numbers) state.numbers = parsed.numbers
       if (parsed.betsCount) state.betsCount = parsed.betsCount
+      state.ocrExtracted = true
+      state.verified = false
 
       toast.add({
         title: 'Boleto reconocido',
-        description: `Detectado: ${parsed.gameName} (${parsed.cost}€)`,
+        description: `Detectado: ${parsed.gameName} (${parsed.cost}€). Revisa los datos antes de confirmar.`,
         color: 'info'
       })
     }
@@ -258,6 +266,10 @@ const handleSave = async () => {
     ticketPhotoName: state.ticketPhotoName,
     ticketPhotoType: state.ticketPhotoType,
     notes: state.notes.trim() || undefined,
+    verified: state.verified,
+    ocrExtracted: state.ocrExtracted,
+    collected: props.initialData?.collected,
+    collectedAt: props.initialData?.collectedAt,
     createdAt: props.initialData?.createdAt || new Date().toISOString(),
     updatedAt: new Date().toISOString()
   }
@@ -474,7 +486,7 @@ const handleSave = async () => {
             </div>
 
             <!-- 5. PLAYED NUMBERS & COMBINATIONS -->
-            <div class="space-y-1.5">
+            <div class="space-y-2">
               <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wide">
                 Combinación / Números Jugados (Opcional)
               </label>
@@ -484,6 +496,15 @@ const handleSave = async () => {
                 placeholder="Ej: 04 15 23 38 42 (R: 5) o Número 74821 Serie 04 Frac 2"
                 class="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-sm font-mono text-gray-900 dark:text-white focus:ring-2 focus:ring-brand-500 outline-none"
               />
+              <div class="flex items-center justify-between pt-1">
+                <USwitch
+                  v-model="state.verified"
+                  label="Números y fecha verificados manualmente"
+                />
+                <span v-if="state.ocrExtracted && !state.verified" class="text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                  Pendiente de revisar (OCR)
+                </span>
+              </div>
             </div>
 
             <!-- 6. GASTO (COST) & APUESTAS -->

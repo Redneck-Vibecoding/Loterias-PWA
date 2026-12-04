@@ -1,0 +1,411 @@
+<script setup lang="ts">
+import { onMounted, ref } from 'vue'
+import DrawJsonImport from '~/components/comprobacion/DrawJsonImport.vue'
+import DrawResultForm from '~/components/comprobacion/DrawResultForm.vue'
+import ProposalsPanel from '~/components/comprobacion/ProposalsPanel.vue'
+import { useTicketVerification } from '~/composables/useTicketVerification'
+import type { LotteryTicket } from '~/stores/lottery'
+import type { JuegoComprobable, Sorteo } from '~/types/sorteo'
+
+const {
+  draws,
+  proposals,
+  withoutResult,
+  futureCount,
+  uncollectedPrizes,
+  expiringSoonPrizes,
+  initialize,
+  confirmProposal,
+  deleteDrawResult,
+  markPrizeCollected
+} = useTicketVerification()
+
+const toast = useToast()
+
+type ActiveTab = 'proposals' | 'load' | 'history'
+const activeTab = ref<ActiveTab>('proposals')
+const loadMode = ref<'manual' | 'json'>('manual')
+
+const editingDraw = ref<Sorteo | null>(null)
+const prefillGame = ref<JuegoComprobable | null>(null)
+const prefillDate = ref<string | null>(null)
+
+const isTicketModalOpen = ref(false)
+const ticketToEdit = ref<LotteryTicket | null>(null)
+
+onMounted(() => {
+  void initialize()
+})
+
+const handleLoadDrawFromMissing = (game: JuegoComprobable, date: string) => {
+  editingDraw.value = null
+  prefillGame.value = game
+  prefillDate.value = date
+  loadMode.value = 'manual'
+  activeTab.value = 'load'
+}
+
+const handleDrawSaved = () => {
+  editingDraw.value = null
+  prefillGame.value = null
+  prefillDate.value = null
+  activeTab.value = 'proposals'
+}
+
+const handleEditDraw = (draw: Sorteo) => {
+  editingDraw.value = draw
+  loadMode.value = 'manual'
+  activeTab.value = 'load'
+}
+
+const handleDeleteDraw = async (id: string) => {
+  if (confirm('¿Eliminar este resultado de sorteo guardado?')) {
+    await deleteDrawResult(id)
+    toast.add({ title: 'Sorteo eliminado', color: 'info' })
+  }
+}
+
+const handleConfirmProposal = async (ticketId: string, manualPrize?: number) => {
+  const res = await confirmProposal(ticketId, { manualPrize })
+  if (!res.ok) {
+    toast.add({
+      title: 'No se pudo confirmar',
+      description: res.error,
+      color: 'error'
+    })
+    return
+  }
+
+  toast.add({
+    title: 'Boleto actualizado',
+    description: 'El resultado ha sido confirmado y aplicado al boleto.',
+    color: 'success'
+  })
+}
+
+const handleEditTicket = (ticket: LotteryTicket) => {
+  ticketToEdit.value = ticket
+  isTicketModalOpen.value = true
+}
+
+const GAME_LABELS: Record<JuegoComprobable, string> = {
+  primitiva: 'La Primitiva',
+  bonoloto: 'Bonoloto',
+  euromillones: 'Euromillones'
+}
+</script>
+
+<template>
+  <div class="space-y-6">
+    <!-- Top Blue Header Banner -->
+    <div class="rounded-3xl lottery-gradient-header text-white p-6 sm:p-8 shadow-xl relative overflow-hidden">
+      <div class="absolute -right-8 -bottom-8 size-48 rounded-full bg-white/10 blur-2xl pointer-events-none" />
+      <div class="relative z-10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <span class="px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider bg-white/20 text-white">
+            Comprobador SELAE (Local)
+          </span>
+          <h1 class="text-2xl sm:text-3xl font-black tracking-tight text-white mt-1.5">
+            Sorteos y Comprobación
+          </h1>
+          <p class="text-sm text-blue-100 mt-1 max-w-xl">
+            Carga los resultados de Primitiva, Bonoloto y Euromillones y confirma los premios de tus boletos pendientes sin enviar datos fuera del dispositivo.
+          </p>
+        </div>
+
+        <UButton
+          color="primary"
+          variant="solid"
+          size="md"
+          icon="i-heroicons-plus"
+          label="Cargar Sorteo"
+          class="bg-white text-brand-900 hover:bg-blue-50 font-bold shadow-lg self-start sm:self-center shrink-0"
+          @click="() => { editingDraw = null; activeTab = 'load' }"
+        />
+      </div>
+    </div>
+
+    <!-- Quick Status Counters -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <div class="rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-4 shadow-xs">
+        <span class="block text-[11px] font-bold uppercase text-gray-400">Por confirmar</span>
+        <span class="text-2xl font-black text-brand-600 dark:text-brand-400 mt-1 block">
+          {{ proposals.length }}
+        </span>
+      </div>
+
+      <div class="rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-4 shadow-xs">
+        <span class="block text-[11px] font-bold uppercase text-gray-400">Sin resultado</span>
+        <span class="text-2xl font-black text-amber-600 dark:text-amber-400 mt-1 block">
+          {{ withoutResult.length }}
+        </span>
+      </div>
+
+      <div class="rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-4 shadow-xs">
+        <span class="block text-[11px] font-bold uppercase text-gray-400">Sorteos guardados</span>
+        <span class="text-2xl font-black text-gray-900 dark:text-white mt-1 block">
+          {{ draws.length }}
+        </span>
+      </div>
+
+      <div class="rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-4 shadow-xs">
+        <span class="block text-[11px] font-bold uppercase text-gray-400">Premios sin cobrar</span>
+        <span class="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1 block">
+          {{ uncollectedPrizes.length }}
+        </span>
+      </div>
+    </div>
+
+    <!-- Expiring / Uncollected Prize Warnings -->
+    <div v-if="uncollectedPrizes.length > 0" class="rounded-3xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-4 sm:p-5 shadow-xs space-y-3">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <UIcon
+            name="i-heroicons-exclamation-triangle"
+            class="size-5"
+            :class="expiringSoonPrizes.length > 0 ? 'text-amber-500' : 'text-emerald-500'"
+          />
+          <h2 class="text-sm font-black text-gray-900 dark:text-white">
+            Premios pendientes de cobro ({{ uncollectedPrizes.length }})
+          </h2>
+        </div>
+        <span class="text-[11px] text-gray-400">Plazo aprox. SELAE: 3 meses desde el día siguiente</span>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div
+          v-for="item in uncollectedPrizes"
+          :key="item.ticket.id"
+          class="p-3 rounded-2xl border flex items-center justify-between gap-3"
+          :class="item.claim.isExpired
+            ? 'bg-rose-50/70 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800'
+            : (item.claim.isExpiringSoon
+              ? 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800'
+              : 'bg-emerald-50/40 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900/50')"
+        >
+          <div class="min-w-0">
+            <span class="text-xs font-black text-gray-900 dark:text-white block truncate">
+              {{ item.ticket.title }} · {{ item.ticket.prize.toFixed(2) }} €
+            </span>
+            <span
+              class="text-[11px] font-semibold block"
+              :class="item.claim.isExpired ? 'text-rose-700 dark:text-rose-300' : (item.claim.isExpiringSoon ? 'text-amber-700 dark:text-amber-300' : 'text-gray-500 dark:text-gray-400')"
+            >
+              Límite aprox.: {{ item.claim.deadlineDate }}
+              <template v-if="item.claim.isExpired"> (Plazo superado)</template>
+              <template v-else-if="item.claim.isExpiringSoon"> (¡Quedan {{ item.claim.daysRemaining }} días!)</template>
+              <template v-else> ({{ item.claim.daysRemaining }} días restantes)</template>
+            </span>
+          </div>
+
+          <UButton
+            size="xs"
+            color="primary"
+            variant="subtle"
+            icon="i-heroicons-check-badge"
+            label="Marcar cobrado"
+            class="shrink-0"
+            @click="markPrizeCollected(item.ticket.id, true)"
+          />
+        </div>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <div class="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+      <button
+        type="button"
+        class="px-4 py-2 rounded-2xl text-xs font-bold transition-all cursor-pointer shrink-0"
+        :class="activeTab === 'proposals'
+          ? 'bg-brand-600 text-white shadow-xs'
+          : 'bg-white dark:bg-gray-900 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-800'"
+        @click="activeTab = 'proposals'"
+      >
+        Comprobar ({{ proposals.length }})
+      </button>
+
+      <button
+        type="button"
+        class="px-4 py-2 rounded-2xl text-xs font-bold transition-all cursor-pointer shrink-0"
+        :class="activeTab === 'load'
+          ? 'bg-brand-600 text-white shadow-xs'
+          : 'bg-white dark:bg-gray-900 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-800'"
+        @click="activeTab = 'load'"
+      >
+        {{ editingDraw ? 'Editar Sorteo' : 'Cargar Resultados' }}
+      </button>
+
+      <button
+        type="button"
+        class="px-4 py-2 rounded-2xl text-xs font-bold transition-all cursor-pointer shrink-0"
+        :class="activeTab === 'history'
+          ? 'bg-brand-600 text-white shadow-xs'
+          : 'bg-white dark:bg-gray-900 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-800'"
+        @click="activeTab = 'history'"
+      >
+        Sorteos Guardados ({{ draws.length }})
+      </button>
+    </div>
+
+    <!-- TAB 1: PROPOSALS -->
+    <ProposalsPanel
+      v-if="activeTab === 'proposals'"
+      :proposals="proposals"
+      :without-result="withoutResult"
+      :future-count="futureCount"
+      @confirm="handleConfirmProposal"
+      @edit-ticket="handleEditTicket"
+      @load-draw="handleLoadDrawFromMissing"
+    />
+
+    <!-- TAB 2: LOAD RESULTS (MANUAL OR JSON) -->
+    <div
+      v-else-if="activeTab === 'load'"
+      class="rounded-3xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-5 sm:p-6 shadow-xs space-y-5"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 dark:border-gray-800 pb-4">
+        <div>
+          <h2 class="text-base sm:text-lg font-black text-gray-900 dark:text-white">
+            {{ editingDraw ? `Editar sorteo (${GAME_LABELS[editingDraw.juego]} · ${editingDraw.fecha})` : 'Cargar Resultado Oficial' }}
+          </h2>
+          <p class="text-xs text-gray-500 dark:text-gray-400">
+            Introduce los números ganadores manualmente o importa un archivo JSON.
+          </p>
+        </div>
+
+        <div v-if="!editingDraw" class="flex items-center gap-1 bg-gray-100 dark:bg-gray-800 p-1 rounded-xl">
+          <button
+            type="button"
+            class="px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-all"
+            :class="loadMode === 'manual' ? 'bg-white dark:bg-gray-900 text-brand-600 shadow-xs' : 'text-gray-500'"
+            @click="loadMode = 'manual'"
+          >
+            Manual
+          </button>
+          <button
+            type="button"
+            class="px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-all"
+            :class="loadMode === 'json' ? 'bg-white dark:bg-gray-900 text-brand-600 shadow-xs' : 'text-gray-500'"
+            @click="loadMode = 'json'"
+          >
+            Importar JSON
+          </button>
+        </div>
+      </div>
+
+      <DrawResultForm
+        v-if="loadMode === 'manual' || editingDraw"
+        :initial-draw="editingDraw"
+        :prefill-game="prefillGame"
+        :prefill-date="prefillDate"
+        @saved="handleDrawSaved"
+        @cancel="() => { editingDraw = null; activeTab = 'history' }"
+      />
+
+      <DrawJsonImport
+        v-else
+        @imported="() => { activeTab = 'proposals' }"
+      />
+    </div>
+
+    <!-- TAB 3: SAVED DRAWS -->
+    <div v-else class="space-y-4">
+      <div
+        v-if="draws.length === 0"
+        class="p-10 text-center rounded-3xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 space-y-3"
+      >
+        <UIcon name="i-heroicons-archive-box" class="size-10 text-gray-400 mx-auto" />
+        <h3 class="text-sm font-bold text-gray-900 dark:text-white">
+          Todavía no hay sorteos guardados
+        </h3>
+        <p class="text-xs text-gray-500 dark:text-gray-400">
+          Carga tu primer resultado de Primitiva, Bonoloto o Euromillones para comprobar tus resguardos.
+        </p>
+        <UButton
+          color="primary"
+          size="sm"
+          icon="i-heroicons-plus"
+          label="Cargar resultado"
+          @click="activeTab = 'load'"
+        />
+      </div>
+
+      <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div
+          v-for="draw in draws"
+          :key="draw.id"
+          class="rounded-3xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-4 shadow-xs space-y-3"
+        >
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <span class="px-2 py-0.5 rounded-md text-[11px] font-bold uppercase bg-blue-100 text-blue-800 dark:bg-blue-900/60 dark:text-blue-200">
+                {{ GAME_LABELS[draw.juego] }}
+              </span>
+              <h3 class="text-base font-black text-gray-900 dark:text-white mt-1">
+                Sorteo {{ draw.fecha }}
+              </h3>
+              <span class="text-[11px] text-gray-400">Origen: {{ draw.origen }}</span>
+            </div>
+
+            <div class="flex items-center gap-1">
+              <UButton
+                size="xs"
+                color="neutral"
+                variant="ghost"
+                icon="i-heroicons-pencil-square"
+                title="Editar sorteo"
+                @click="handleEditDraw(draw)"
+              />
+              <UButton
+                size="xs"
+                color="error"
+                variant="ghost"
+                icon="i-heroicons-trash"
+                title="Eliminar sorteo"
+                @click="handleDeleteDraw(draw.id)"
+              />
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span
+              v-for="num in draw.numeros"
+              :key="`d-${draw.id}-${num}`"
+              class="size-7 rounded-full bg-brand-600 text-white flex items-center justify-center text-xs font-black"
+            >
+              {{ String(num).padStart(2, '0') }}
+            </span>
+
+            <span
+              v-if="draw.complementario !== undefined"
+              class="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200 text-xs font-bold"
+            >
+              C: {{ draw.complementario }}
+            </span>
+
+            <span
+              v-if="draw.reintegro !== undefined"
+              class="px-2 py-0.5 rounded-full bg-cyan-100 dark:bg-cyan-900/60 text-cyan-800 dark:text-cyan-200 text-xs font-bold"
+            >
+              R: {{ draw.reintegro }}
+            </span>
+
+            <span
+              v-for="star in draw.estrellas || []"
+              :key="`ds-${draw.id}-${star}`"
+              class="size-7 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center text-xs font-black"
+            >
+              ★{{ star }}
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Ticket edit modal for 'revisar' tickets -->
+    <TicketFormModal
+      v-model:open="isTicketModalOpen"
+      :initial-data="ticketToEdit"
+    />
+  </div>
+</template>

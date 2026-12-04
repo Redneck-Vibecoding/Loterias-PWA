@@ -15,6 +15,7 @@ const isDark = computed({
 const links = [
   { label: 'Inicio', to: '/' },
   { label: 'Boletos', to: '/tickets' },
+  { label: 'Sorteos', to: '/sorteos' },
   { label: 'Estadísticas', to: '/statistics' },
   { label: 'Ajustes', to: '/settings' }
 ]

@@ -90,6 +90,10 @@ const handleViewPhoto = (url: string, title: string) => {
   isViewerModalOpen.value = true
 }
 
+const handleToggleCollected = async (ticketId: string, collected: boolean) => {
+  await lotteryStore.setPrizeCollected(ticketId, collected)
+}
+
 const resetFilters = () => {
   searchQuery.value = ''
   selectedOrg.value = 'all'
@@ -254,6 +258,7 @@ const resetFilters = () => {
         @delete="handleDeleteTicket"
         @check-prize="handleCheckPrize"
         @view-photo="handleViewPhoto"
+        @toggle-collected="handleToggleCollected"
       />
     </div>
 

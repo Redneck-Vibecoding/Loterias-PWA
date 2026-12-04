@@ -7,6 +7,7 @@ import { getIsoWeekString } from '~/utils/lotteryPeriods'
 
 const lotteryStore = useLotteryStore()
 const { tickets } = storeToRefs(lotteryStore)
+const { proposals, expiringSoonPrizes } = useTicketVerification()
 
 // Active filters
 const currentWeek = getIsoWeekString(new Date())
@@ -74,6 +75,10 @@ const handleViewPhoto = (url: string, title: string) => {
   viewerPhotoTitle.value = title
   isViewerModalOpen.value = true
 }
+
+const handleToggleCollected = async (ticketId: string, collected: boolean) => {
+  await lotteryStore.setPrizeCollected(ticketId, collected)
+}
 </script>
 
 <template>
@@ -113,6 +118,30 @@ const handleViewPhoto = (url: string, title: string) => {
           />
         </div>
       </div>
+    </div>
+
+    <!-- Verification & Prize Deadline Notice -->
+    <div
+      v-if="proposals.length > 0 || expiringSoonPrizes.length > 0"
+      class="rounded-2xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/60 p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3"
+    >
+      <div class="flex items-center gap-3">
+        <div class="size-9 rounded-xl bg-brand-600 text-white flex items-center justify-center shrink-0">
+          <UIcon name="i-heroicons-clipboard-document-check" class="size-5" />
+        </div>
+        <div class="text-xs sm:text-sm">
+          <span v-if="proposals.length > 0" class="font-bold text-gray-900 dark:text-white block">
+            Tienes {{ proposals.length }} boleto(s) pendientes de confirmar tras sorteo
+          </span>
+          <span v-if="expiringSoonPrizes.length > 0" class="text-amber-700 dark:text-amber-300 font-semibold block">
+            {{ expiringSoonPrizes.length }} premio(s) sin cobrar próximos a caducar o caducados
+          </span>
+        </div>
+      </div>
+
+      <NuxtLink to="/sorteos">
+        <UButton color="primary" size="xs" icon="i-heroicons-arrow-right" label="Comprobar en Sorteos" />
+      </NuxtLink>
     </div>
 
     <!-- 1. PERIOD FILTER BAR (Semanal, Mensual, Anual, Histórico, Rango) -->
@@ -320,6 +349,7 @@ const handleViewPhoto = (url: string, title: string) => {
           @delete="handleDeleteTicket"
           @check-prize="handleCheckPrize"
           @view-photo="handleViewPhoto"
+          @toggle-collected="handleToggleCollected"
         />
       </div>
     </div>
