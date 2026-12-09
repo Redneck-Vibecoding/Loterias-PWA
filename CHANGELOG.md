@@ -1,3 +1,16 @@
+# [1.4.0](https://github.com/Redneck-Vibecoding/Loterias-PWA/compare/v1.3.2...v1.4.0) (2026-12-09)
+
+
+### Features
+
+* **comprobacion:** add core SELAE draw checker engine, store and IndexedDB repo ([36255a5](https://github.com/Redneck-Vibecoding/Loterias-PWA/commit/36255a5e0e343c717b752bccae0dadfe52c1c95f))
+* **comprobacion:** add draw results UI, confirmation panel and claim deadline alerts ([34ccd18](https://github.com/Redneck-Vibecoding/Loterias-PWA/commit/34ccd18f756b48830ed094bd0b3db74d4c6c122a))
+* **comprobacion:** add ticket adapter, verification composable and unit tests ([c6950de](https://github.com/Redneck-Vibecoding/Loterias-PWA/commit/c6950deb5d9d3de4e6792fc4d4d69e4a79ed5e49))
+* **nacional:** add Lotería Nacional verification, ticket presets and game stats filter ([7ac6596](https://github.com/Redneck-Vibecoding/Loterias-PWA/commit/7ac659654a188d52a702450719e47fa0161813e2))
+* **scanner:** add local barcode and QR scanner for lottery tickets ([a0e45a8](https://github.com/Redneck-Vibecoding/Loterias-PWA/commit/a0e45a84739512d38ee6476c0d1e2c7c5b8027ee))
+* **sorteos:** añadir obtención automática de resultados SELAE, histórico de 10 sorteos y caché offline ([79316b4](https://github.com/Redneck-Vibecoding/Loterias-PWA/commit/79316b4b56f223418801b9d5375d9b080ad02a62))
+* **version:** add dev version suffix on non-main builds and show release date inside version badge ([1cd701d](https://github.com/Redneck-Vibecoding/Loterias-PWA/commit/1cd701d48a92981f9c3fad172c30737a5eea8d54))
+
 ## [1.3.2](https://github.com/Redneck-Vibecoding/Loterias-PWA/compare/v1.3.1...v1.3.2) (2026-11-24)
 
 
