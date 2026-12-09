@@ -29,11 +29,40 @@ const STATUS_META: Record<string, { label: string, color: 'success' | 'info' | '
 
 const getCategoryLabel = (game: JuegoComprobable, categoryId: string | null): string => {
   if (!categoryId) return 'Sin premio'
+  if (categoryId === 'reintegro') return 'Reintegro'
   const found = REGLAS[game].categorias.find(c => c.id === categoryId)
   return found ? `Cat. ${found.etiqueta}` : `Cat. ${categoryId}`
 }
 
+const getCategoriesSummary = (game: JuegoComprobable, res: ResultadoApuesta): string => {
+  const cats = res.categorias && res.categorias.length > 0
+    ? res.categorias
+    : (res.categoria ? [res.categoria] : [])
+  if (cats.length === 0) return 'Sin premio'
+
+  const counts = new Map<string, number>()
+  for (const cat of cats) {
+    counts.set(cat, (counts.get(cat) ?? 0) + 1)
+  }
+
+  return Array.from(counts.entries())
+    .map(([cat, count]) => {
+      const base = cat === 'reintegro'
+        ? 'Reintegro'
+        : (REGLAS[game].categorias.find(c => c.id === cat)?.etiqueta ?? `Cat. ${cat}`)
+      return count > 1 ? `${base} ×${count}` : base
+    })
+    .join(' + ')
+}
+
 const formatBetResult = (game: JuegoComprobable, res: ResultadoApuesta): string => {
+  if (game === 'nacional') {
+    const decimos = res.decimos ?? 1
+    const unitLabel = decimos > 1 ? `${decimos} décimos` : '1 décimo'
+    return (res.categorias?.length ?? 0) > 0
+      ? `${unitLabel} · ${res.categorias!.length} premio(s)`
+      : `${unitLabel} · Sin coincidencias`
+  }
   if (REGLAS[game].estrellas) {
     return `${res.aciertos} aciertos + ${res.estrellas} estr.`
   }
@@ -84,7 +113,7 @@ const handleConfirmClick = (proposal: EnrichedProposal) => {
           No hay propuestas pendientes de confirmar
         </h3>
         <p class="text-xs text-gray-500 dark:text-gray-400 max-w-md mx-auto">
-          Registra un boleto pendiente de Primitiva, Bonoloto o Euromillones y carga el resultado del sorteo para comprobarlo automáticamente.
+          Registra un boleto pendiente de Primitiva, Bonoloto, Euromillones o Lotería Nacional y carga el resultado del sorteo para comprobarlo automáticamente.
         </p>
       </div>
 
@@ -179,13 +208,51 @@ const handleConfirmClick = (proposal: EnrichedProposal) => {
             >
               <div class="space-y-1.5">
                 <div class="flex items-center gap-2 text-[11px] font-bold text-gray-500 dark:text-gray-400">
-                  <span>Apuesta {{ apRes.indice + 1 }}</span>
+                  <span>{{ item.draw.juego === 'nacional' ? `Décimo ${apRes.indice + 1}` : `Apuesta ${apRes.indice + 1}` }}</span>
                   <span>·</span>
                   <span>{{ formatBetResult(item.draw.juego, apRes) }}</span>
                 </div>
 
+                <!-- Lotería Nacional décimo breakdown -->
+                <div v-if="item.draw.juego === 'nacional'" class="space-y-1.5">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span
+                      class="px-3 py-1 rounded-xl font-mono text-sm font-black tracking-widest"
+                      :class="(apRes.categorias?.length ?? 0) > 0
+                        ? 'bg-emerald-500 text-white shadow-xs'
+                        : 'bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-gray-800 dark:text-gray-200'"
+                    >
+                      {{ item.checkable.apuestas[apRes.indice]?.numeroNacional || '—' }}
+                    </span>
+                    <span
+                      v-if="item.checkable.apuestas[apRes.indice]?.fraccion !== undefined"
+                      class="px-2 py-0.5 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-[11px] font-bold text-gray-700 dark:text-gray-300"
+                    >
+                      Frac. {{ item.checkable.apuestas[apRes.indice]?.fraccion }}
+                    </span>
+                    <span
+                      v-if="item.checkable.apuestas[apRes.indice]?.serie !== undefined"
+                      class="px-2 py-0.5 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-[11px] font-bold text-gray-700 dark:text-gray-300"
+                    >
+                      Serie {{ item.checkable.apuestas[apRes.indice]?.serie }}
+                    </span>
+                    <span
+                      v-if="(apRes.decimos ?? 1) > 1"
+                      class="px-2 py-0.5 rounded-lg bg-blue-100 dark:bg-blue-900/50 text-blue-800 dark:text-blue-200 text-[11px] font-bold"
+                    >
+                      ×{{ apRes.decimos }} décimos
+                    </span>
+                  </div>
+
+                  <p v-if="item.draw.nacional" class="text-[11px] text-gray-500 dark:text-gray-400 font-mono">
+                    1º: {{ item.draw.nacional.primerPremio }}
+                    <template v-if="item.draw.nacional.segundoPremio"> · 2º: {{ item.draw.nacional.segundoPremio }}</template>
+                    <template v-if="item.draw.nacional.reintegros.length"> · R: {{ item.draw.nacional.reintegros.join(', ') }}</template>
+                  </p>
+                </div>
+
                 <!-- Balls -->
-                <div class="flex flex-wrap items-center gap-1.5">
+                <div v-else class="flex flex-wrap items-center gap-1.5">
                   <span
                     v-for="num in item.checkable.apuestas[apRes.indice]?.numeros || []"
                     :key="`n-${apRes.indice}-${num}`"
@@ -221,7 +288,7 @@ const handleConfirmClick = (proposal: EnrichedProposal) => {
                   class="text-xs font-bold block"
                   :class="apRes.categoria ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-400'"
                 >
-                  {{ getCategoryLabel(item.draw.juego, apRes.categoria) }}
+                  {{ item.draw.juego === 'nacional' ? getCategoriesSummary(item.draw.juego, apRes) : getCategoryLabel(item.draw.juego, apRes.categoria) }}
                 </span>
                 <span v-if="apRes.categoria && apRes.importe !== null" class="text-xs font-black text-gray-900 dark:text-white">
                   {{ apRes.importe.toFixed(2) }} €

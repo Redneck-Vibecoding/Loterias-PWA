@@ -79,13 +79,26 @@ watch(() => state.organization, (newOrg) => {
   }
 })
 
-watch(() => state.game, (newGameId) => {
+watch(() => state.game, (newGameId, oldGameId) => {
   const g = getGameById(newGameId)
+  const prev = oldGameId ? getGameById(oldGameId) : null
   state.gameName = g.name
-  if (!isEditing.value && !state.title) {
-    state.title = g.name
+  if (!isEditing.value && !state.ocrExtracted) {
+    if (!state.title || (prev && state.title === prev.name)) {
+      state.title = g.name
+    }
+    if (prev && (state.cost === prev.defaultCost || costInput.value === prev.defaultCost.toFixed(2))) {
+      state.cost = g.defaultCost
+      costInput.value = g.defaultCost.toFixed(2)
+    }
   }
 })
+
+const applyNationalTicketUnitPrice = (unitPrice: number) => {
+  const total = Math.round(unitPrice * Math.max(1, state.betsCount || 1) * 100) / 100
+  state.cost = total
+  costInput.value = total.toFixed(2)
+}
 
 const resetForm = () => {
   state.id = uuidv4()
@@ -488,14 +501,14 @@ const handleSave = async () => {
             <!-- 5. PLAYED NUMBERS & COMBINATIONS -->
             <div class="space-y-2">
               <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wide">
-                Combinación / Números Jugados (Opcional)
+                {{ state.game === 'nacional' ? 'Número de Décimo (5 cifras) · Fracción y Serie' : 'Combinación / Números Jugados (Opcional)' }}
               </label>
               <input
                 v-model="state.numbers"
                 type="text"
-                placeholder="Ej: 04 15 23 38 42 (R: 5) o Número 74821 Serie 04 Frac 2"
+                :placeholder="state.game === 'nacional' ? 'Ej: 54201 Fracción 3 Serie 2' : 'Ej: 04 15 23 38 42 (R: 5) o Número 74821 Serie 04 Frac 2'"
                 class="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-sm font-mono text-gray-900 dark:text-white focus:ring-2 focus:ring-brand-500 outline-none"
-              />
+              >
               <div class="flex items-center justify-between pt-1">
                 <USwitch
                   v-model="state.verified"
@@ -508,34 +521,51 @@ const handleSave = async () => {
             </div>
 
             <!-- 6. GASTO (COST) & APUESTAS -->
-            <div class="grid grid-cols-2 gap-4">
-              <div class="space-y-1.5">
-                <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wide">
-                  Gasto (€)
-                </label>
-                <div class="relative">
-                  <input
-                    v-model="costInput"
-                    type="text"
-                    inputmode="decimal"
-                    placeholder="1.00"
-                    class="w-full pl-3 pr-8 py-2.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-base font-black text-gray-900 dark:text-white focus:ring-2 focus:ring-brand-500 outline-none"
-                  />
-                  <span class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 font-bold">€</span>
-                </div>
+            <div class="space-y-2">
+              <div v-if="state.game === 'nacional'" class="flex flex-wrap items-center gap-1.5">
+                <span class="text-[11px] font-bold text-gray-500 dark:text-gray-400 mr-1">
+                  Importe habitual:
+                </span>
+                <button
+                  v-for="preset in [{ label: 'Jueves 3 €', price: 3 }, { label: 'Sábado 6 €', price: 6 }, { label: 'Especial 12 €', price: 12 }, { label: 'Extra 15 €', price: 15 }]"
+                  :key="preset.price"
+                  type="button"
+                  class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-blue-50 dark:bg-blue-950/50 text-brand-700 dark:text-brand-300 border border-blue-200 dark:border-blue-800 hover:bg-blue-100 dark:hover:bg-blue-900/60 transition-colors cursor-pointer"
+                  @click="applyNationalTicketUnitPrice(preset.price)"
+                >
+                  {{ preset.label }}
+                </button>
               </div>
 
-              <div class="space-y-1.5">
-                <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wide">
-                  Nº Apuestas
-                </label>
-                <input
-                  v-model.number="state.betsCount"
-                  type="number"
-                  min="1"
-                  max="100"
-                  class="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-base font-semibold text-gray-900 dark:text-white focus:ring-2 focus:ring-brand-500 outline-none"
-                />
+              <div class="grid grid-cols-2 gap-4">
+                <div class="space-y-1.5">
+                  <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wide">
+                    Gasto (€)
+                  </label>
+                  <div class="relative">
+                    <input
+                      v-model="costInput"
+                      type="text"
+                      inputmode="decimal"
+                      placeholder="1.00"
+                      class="w-full pl-3 pr-8 py-2.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-base font-black text-gray-900 dark:text-white focus:ring-2 focus:ring-brand-500 outline-none"
+                    >
+                    <span class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 font-bold">€</span>
+                  </div>
+                </div>
+
+                <div class="space-y-1.5">
+                  <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wide">
+                    {{ state.game === 'nacional' ? 'Nº Décimos' : 'Nº Apuestas' }}
+                  </label>
+                  <input
+                    v-model.number="state.betsCount"
+                    type="number"
+                    min="1"
+                    max="100"
+                    class="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-base font-semibold text-gray-900 dark:text-white focus:ring-2 focus:ring-brand-500 outline-none"
+                  >
+                </div>
               </div>
             </div>
 

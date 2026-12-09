@@ -49,5 +49,12 @@ describe('lotteryOcr', () => {
     expect(parsedNac.organization).toBe('onlae')
     expect(parsedNac.game).toBe('nacional')
     expect(parsedNac.cost).toBe(3.00)
+
+    const accentedNacionalText = 'LOTERÍA NACIONAL SORTEO SÁBADO 21/11/2026 DÉCIMO 04215 FRACCIÓN 3 SERIE 2 PRECIO 6,00€'
+    const parsedAccentedNac = parseLotteryTicketText(accentedNacionalText)
+    expect(parsedAccentedNac.organization).toBe('onlae')
+    expect(parsedAccentedNac.game).toBe('nacional')
+    expect(parsedAccentedNac.cost).toBe(6.00)
+    expect(parsedAccentedNac.numbers).toBe('04215 Frac. 3 Serie 2')
   })
 })

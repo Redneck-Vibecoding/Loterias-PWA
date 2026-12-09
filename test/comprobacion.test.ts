@@ -131,5 +131,193 @@ describe('lote', () => {
   })
   it('fecha límite aprox. 3 meses tras el día siguiente', () => {
     expect(fechaLimiteCobroAprox('euromillones', '2026-07-07')).toBe('2026-10-08')
+    expect(fechaLimiteCobroAprox('nacional', '2026-07-07')).toBe('2026-10-08')
+  })
+})
+
+describe('Lotería Nacional', () => {
+  const sorteoSabado = (over: Partial<Sorteo> = {}): Sorteo => ({
+    id: 'nacional:2026-11-21',
+    juego: 'nacional',
+    fecha: '2026-11-21',
+    numeros: [4215, 18902],
+    nacional: {
+      primerPremio: '04215',
+      segundoPremio: '18902',
+      extracciones4: ['3456'],
+      extracciones3: ['789'],
+      extracciones2: ['44'],
+      reintegros: [5, 1, 8],
+      precioDecimo: 6,
+      ...over.nacional,
+    },
+    premios: over.premios ?? [
+      { categoria: 'especial', importe: 300_000 },
+      { categoria: '1', importe: 60_000 },
+      { categoria: '2', importe: 12_000 },
+      { categoria: 'aprox_1', importe: 1000 },
+      { categoria: 'aprox_2', importe: 554 },
+      { categoria: 'centena_1', importe: 30 },
+      { categoria: 'centena_2', importe: 30 },
+      { categoria: 'term_3_1', importe: 30 },
+      { categoria: 'term_2_1', importe: 12 },
+      { categoria: 'extraccion_4', importe: 150 },
+      { categoria: 'extraccion_3', importe: 30 },
+      { categoria: 'extraccion_2', importe: 12 },
+      { categoria: 'reintegro', importe: 6 },
+    ],
+    origen: 'manual',
+    actualizadoEn: '2026-11-21T15:00:00Z',
+    ...over,
+  })
+
+  const boletoNac = (
+    numeroNacional: string,
+    extra: Partial<BoletoComprobable['apuestas'][number]> = {},
+    ticketExtra: Partial<BoletoComprobable> = {},
+  ): BoletoComprobable => ({
+    id: 'bn-1',
+    juego: 'nacional',
+    fechaSorteo: '2026-11-21',
+    apuestas: [{ numeros: [Number(numeroNacional)], numeroNacional, ...extra }],
+    verificado: true,
+    ...ticketExtra,
+  })
+
+  it('1º premio exacto con ceros a la izquierda no duplica centena, terminaciones ni reintegro', () => {
+    const r = comprobarBoleto(boletoNac('04215'), sorteoSabado())
+    expect(r.estado).toBe('premiado')
+    expect(r.apuestas[0]!.categorias).toEqual(['1'])
+    expect(r.premioTotal).toBe(60_000)
+    expect(r.reintegro).toBe(false)
+  })
+
+  it('Premio Especial con fracción y serie coincidentes; avisa si falta fracción/serie', () => {
+    const s = sorteoSabado({
+      nacional: {
+        primerPremio: '04215',
+        segundoPremio: '18902',
+        fraccionEspecial: 3,
+        serieEspecial: 12,
+        reintegros: [5, 1, 8],
+        precioDecimo: 6,
+      },
+    })
+    const winEspecial = comprobarBoleto(boletoNac('04215', { fraccion: 3, serie: 12 }), s)
+    expect(winEspecial.apuestas[0]!.categorias).toEqual(['especial'])
+    expect(winEspecial.premioTotal).toBe(300_000)
+
+    const missingMeta = comprobarBoleto(boletoNac('04215'), s)
+    expect(missingMeta.apuestas[0]!.categorias).toEqual(['1'])
+    expect(missingMeta.avisos.length).toBeGreaterThan(0)
+  })
+
+  it('2º premio, aproximaciones 1º/2º y wrap-around 00000 <-> 99999', () => {
+    expect(comprobarBoleto(boletoNac('18902'), sorteoSabado()).apuestas[0]!.categorias).toEqual(['2'])
+
+    const sWrap = sorteoSabado({
+      nacional: {
+        primerPremio: '00000',
+        segundoPremio: '99999',
+        reintegros: [0, 3],
+        precioDecimo: 6,
+      },
+    })
+    const wrapAprox1 = comprobarBoleto(boletoNac('99999'), sWrap)
+    expect(wrapAprox1.apuestas[0]!.categorias).toContain('aprox_1')
+    expect(wrapAprox1.apuestas[0]!.categorias).toContain('2')
+
+    const wrapAprox2 = comprobarBoleto(boletoNac('00000'), sWrap)
+    expect(wrapAprox2.apuestas[0]!.categorias).toContain('1')
+    expect(wrapAprox2.apuestas[0]!.categorias).toContain('aprox_2')
+  })
+
+  it('centenas 1º/2º y acumulación con reintegro adicional', () => {
+    // 04218 -> centena_1 (042xx) + extra reintegro (8)
+    const r = comprobarBoleto(boletoNac('04218'), sorteoSabado())
+    expect(r.estado).toBe('premiado')
+    expect(r.apuestas[0]!.categorias).toEqual(['centena_1', 'reintegro'])
+    expect(r.premioTotal).toBe(36)
+    expect(r.reintegro).toBe(true)
+
+    // 18977 -> centena_2 (189xx)
+    const r2 = comprobarBoleto(boletoNac('18977'), sorteoSabado())
+    expect(r2.apuestas[0]!.categorias).toEqual(['centena_2'])
+    expect(r2.premioTotal).toBe(30)
+  })
+
+  it('terminaciones de 4, 3 y 2 cifras del 1º premio según Jueves vs Sábado', () => {
+    // Sábado does not configure term_4_1 -> 14215 hits term_3_1 (30 €) and excludes 1º-derived reintegro
+    const rSab = comprobarBoleto(boletoNac('14215'), sorteoSabado())
+    expect(rSab.apuestas[0]!.categorias).toEqual(['term_3_1'])
+    expect(rSab.premioTotal).toBe(30)
+
+    // Jueves configures term_4_1 -> 14215 hits term_4_1 (75 €) instead of term_3_1/term_2_1
+    const sJue = sorteoSabado({
+      nacional: {
+        primerPremio: '04215',
+        segundoPremio: '18902',
+        reintegros: [5, 1, 8],
+        precioDecimo: 3,
+      },
+      premios: [
+        { categoria: '1', importe: 30_000 },
+        { categoria: 'term_4_1', importe: 75 },
+        { categoria: 'term_3_1', importe: 15 },
+        { categoria: 'term_2_1', importe: 6 },
+        { categoria: 'reintegro', importe: 3 },
+      ],
+    })
+    const rJue = comprobarBoleto(boletoNac('14215'), sJue)
+    expect(rJue.apuestas[0]!.categorias).toEqual(['term_4_1'])
+    expect(rJue.premioTotal).toBe(75)
+  })
+
+  it('extracciones independientes de 4, 3 y 2 cifras acumulan premios', () => {
+    // 53456 -> extraccion_4 (3456)
+    const r4 = comprobarBoleto(boletoNac('53456'), sorteoSabado())
+    expect(r4.apuestas[0]!.categorias).toEqual(['extraccion_4'])
+    expect(r4.premioTotal).toBe(150)
+
+    // 10789 -> extraccion_3 (789)
+    const r3 = comprobarBoleto(boletoNac('10789'), sorteoSabado())
+    expect(r3.apuestas[0]!.categorias).toEqual(['extraccion_3'])
+    expect(r3.premioTotal).toBe(30)
+
+    // 99944 -> extraccion_2 (44)
+    const r2 = comprobarBoleto(boletoNac('99944'), sorteoSabado())
+    expect(r2.apuestas[0]!.categorias).toEqual(['extraccion_2'])
+    expect(r2.premioTotal).toBe(12)
+  })
+
+  it('solo reintegro usa precioDecimo o costeUnitario como respaldo y multiplica por décimos', () => {
+    const sNoRefundAmount = sorteoSabado({
+      nacional: {
+        primerPremio: '04215',
+        reintegros: [5, 1, 8],
+        precioDecimo: undefined,
+      },
+      premios: [{ categoria: '1', importe: 30_000 }],
+    })
+    const r = comprobarBoleto(
+      boletoNac('77771', { decimos: 3 }, { costeUnitario: 3 }),
+      sNoRefundAmount,
+    )
+    expect(r.estado).toBe('reintegro')
+    expect(r.premioTotal).toBe(9)
+    expect(r.apuestas[0]!.decimos).toBe(3)
+  })
+
+  it('número inválido pasa a revisar y premio sin importe marca importePendiente', () => {
+    const bad = comprobarBoleto(boletoNac('4215'), sorteoSabado())
+    expect(bad.estado).toBe('revisar')
+    expect(bad.errores.length).toBeGreaterThan(0)
+
+    const pendingAmount = comprobarBoleto(
+      boletoNac('04215'),
+      sorteoSabado({ premios: [] }),
+    )
+    expect(pendingAmount.estado).toBe('premiado')
+    expect(pendingAmount.importePendiente).toBe(true)
   })
 })

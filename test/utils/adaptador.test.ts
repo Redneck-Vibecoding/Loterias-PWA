@@ -39,11 +39,14 @@ describe('normalizeCheckableGame', () => {
     expect(normalizeCheckableGame('BonoLoto')).toBe('bonoloto')
     expect(normalizeCheckableGame('euromillones')).toBe('euromillones')
     expect(normalizeCheckableGame('custom', 'EuroMillónes')).toBe('euromillones')
+    expect(normalizeCheckableGame('nacional')).toBe('nacional')
+    expect(normalizeCheckableGame('custom', 'Lotería Nacional')).toBe('nacional')
+    expect(normalizeCheckableGame('custom', 'Lot. Nacional')).toBe('nacional')
   })
 
   it('ignores unsupported games cleanly by returning null', () => {
     expect(normalizeCheckableGame('gordo_primitiva', 'El Gordo de la Primitiva')).toBeNull()
-    expect(normalizeCheckableGame('nacional', 'Lotería Nacional')).toBeNull()
+    expect(normalizeCheckableGame('internacional', 'Loterías Internacionales')).toBeNull()
     expect(normalizeCheckableGame('cuponazo', 'Cuponazo')).toBeNull()
     expect(normalizeCheckableGame('quiniela')).toBeNull()
     expect(normalizeCheckableGame('rifas')).toBeNull()
@@ -95,6 +98,19 @@ describe('parseTicketNumbers', () => {
     ])
   })
 
+  it('parses Lotería Nacional numbers preserving leading zeros, dots, fraction, series and multiple lines', () => {
+    const parsedSingle = parseTicketNumbers('04.215 Fracción 3 Serie 12', 'nacional')
+    expect(parsedSingle.bets).toEqual([
+      { numeros: [4215], numeroNacional: '04215', fraccion: 3, serie: 12 }
+    ])
+
+    const parsedReversed = parseTicketNumbers('54201 Serie: 2 Frac. 7; 123', 'nacional')
+    expect(parsedReversed.bets).toEqual([
+      { numeros: [54201], numeroNacional: '54201', fraccion: 7, serie: 2 },
+      { numeros: [123], numeroNacional: '123' }
+    ])
+  })
+
   it('returns empty bets for missing or blank strings', () => {
     expect(parseTicketNumbers('', 'primitiva')).toEqual({ bets: [] })
     expect(parseTicketNumbers('   ', 'euromillones')).toEqual({ bets: [] })
@@ -135,12 +151,27 @@ describe('status mapping and ticket adaptation', () => {
     const adapted = adaptTicketsToCheckable([
       makeTicket({ id: 't-prim', game: 'primitiva' }),
       makeTicket({ id: 't-once', game: 'cuponazo', gameName: 'Cuponazo' }),
-      makeTicket({ id: 't-nac', game: 'nacional', gameName: 'Lotería Nacional' }),
+      makeTicket({
+        id: 't-nac',
+        game: 'nacional',
+        gameName: 'Lotería Nacional',
+        numbers: '04215 Fracción 3 Serie 12',
+        betsCount: 2,
+        cost: 12
+      }),
       makeTicket({ id: 't-euro', game: 'euromillones', gameName: 'Euromillones', numbers: '5 29 33 45 47 + 5 8' })
     ])
 
-    expect(adapted.map(item => item.id)).toEqual(['t-prim', 't-euro'])
-    expect(adapted[1]!.apuestas[0]).toEqual({ numeros: [5, 29, 33, 45, 47], estrellas: [5, 8] })
+    expect(adapted.map(item => item.id)).toEqual(['t-prim', 't-nac', 't-euro'])
+    expect(adapted[1]!.costeUnitario).toBe(6)
+    expect(adapted[1]!.apuestas[0]).toEqual({
+      numeros: [4215],
+      numeroNacional: '04215',
+      fraccion: 3,
+      serie: 12,
+      decimos: 2
+    })
+    expect(adapted[2]!.apuestas[0]).toEqual({ numeros: [5, 29, 33, 45, 47], estrellas: [5, 8] })
   })
 })
 
@@ -188,10 +219,17 @@ describe('getPrizeClaimInfo', () => {
     expect(info?.isExpired).toBe(false)
   })
 
-  it('returns null for pending, lost, or unsupported tickets', () => {
+  it('computes claim deadline for Lotería Nacional and returns null for pending, lost, or unsupported tickets', () => {
+    const nacInfo = getPrizeClaimInfo(
+      makeTicket({ status: 'won', game: 'nacional', gameName: 'Lotería Nacional', drawDate: '2026-07-07' }),
+      '2026-10-01'
+    )
+    expect(nacInfo?.deadlineDate).toBe('2026-10-08')
+    expect(nacInfo?.isExpiringSoon).toBe(true)
+
     expect(getPrizeClaimInfo(makeTicket({ status: 'pending' }), '2026-10-10')).toBeNull()
     expect(getPrizeClaimInfo(makeTicket({ status: 'lost' }), '2026-10-10')).toBeNull()
-    expect(getPrizeClaimInfo(makeTicket({ status: 'won', game: 'nacional', gameName: 'Nacional' }), '2026-10-10')).toBeNull()
+    expect(getPrizeClaimInfo(makeTicket({ status: 'won', game: 'cuponazo', gameName: 'Cuponazo' }), '2026-10-10')).toBeNull()
   })
 })
 

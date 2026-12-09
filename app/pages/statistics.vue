@@ -3,7 +3,8 @@ import { storeToRefs } from 'pinia'
 import type { LotteryOrganization } from '~/utils/lotteryGames'
 import {
   LOTTERY_ORGANIZATIONS,
-  getGameById
+  getGameById,
+  getGamesByOrganization
 } from '~/utils/lotteryGames'
 import type { PeriodFilter } from '~/utils/lotteryPeriods'
 import {
@@ -23,6 +24,13 @@ const selectedPeriod = ref<PeriodFilter>({
 })
 
 const selectedOrg = ref<LotteryOrganization | 'all'>('all')
+const selectedGame = ref<string | 'all'>('all')
+
+const availableGames = computed(() => getGamesByOrganization(selectedOrg.value))
+
+watch(selectedOrg, () => {
+  selectedGame.value = 'all'
+})
 
 const allDates = computed(() => tickets.value.map(t => t.drawDate || t.date))
 
@@ -30,7 +38,8 @@ const allDates = computed(() => tickets.value.map(t => t.drawDate || t.date))
 const filteredTickets = computed(() => {
   return lotteryStore.getFilteredTickets({
     period: selectedPeriod.value,
-    organization: selectedOrg.value
+    organization: selectedOrg.value,
+    game: selectedGame.value
   })
 })
 
@@ -117,6 +126,7 @@ const recentWeeksTimeline = computed(() => {
 
     const weekTickets = tickets.value.filter(t => {
       if (selectedOrg.value !== 'all' && t.organization !== selectedOrg.value) return false
+      if (selectedGame.value !== 'all' && t.game !== selectedGame.value) return false
       return isDateInPeriod(t.drawDate || t.date, weekFilter)
     })
 
@@ -158,40 +168,53 @@ const maxTimelineValue = computed(() => {
         </p>
       </div>
 
-      <!-- Quick Org Toggle -->
-      <div class="flex items-center gap-1.5 bg-gray-100 dark:bg-gray-800 p-1 rounded-2xl">
-        <button
-          type="button"
-          class="px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer"
-          :class="selectedOrg === 'all' ? 'bg-white dark:bg-gray-900 text-brand-600 shadow-xs' : 'text-gray-500 hover:text-gray-900 dark:hover:text-white'"
-          @click="selectedOrg = 'all'"
+      <!-- Quick Org & Game Filters -->
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="flex items-center gap-1.5 bg-gray-100 dark:bg-gray-800 p-1 rounded-2xl">
+          <button
+            type="button"
+            class="px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer"
+            :class="selectedOrg === 'all' ? 'bg-white dark:bg-gray-900 text-brand-600 shadow-xs' : 'text-gray-500 hover:text-gray-900 dark:hover:text-white'"
+            @click="selectedOrg = 'all'"
+          >
+            Todas
+          </button>
+          <button
+            type="button"
+            class="px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer"
+            :class="selectedOrg === 'onlae' ? 'bg-white dark:bg-gray-900 text-blue-600 shadow-xs' : 'text-gray-500 hover:text-gray-900 dark:hover:text-white'"
+            @click="selectedOrg = 'onlae'"
+          >
+            ONLAE
+          </button>
+          <button
+            type="button"
+            class="px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer"
+            :class="selectedOrg === 'once' ? 'bg-white dark:bg-gray-900 text-emerald-600 shadow-xs' : 'text-gray-500 hover:text-gray-900 dark:hover:text-white'"
+            @click="selectedOrg = 'once'"
+          >
+            ONCE
+          </button>
+          <button
+            type="button"
+            class="px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer"
+            :class="selectedOrg === 'otros' ? 'bg-white dark:bg-gray-900 text-purple-600 shadow-xs' : 'text-gray-500 hover:text-gray-900 dark:hover:text-white'"
+            @click="selectedOrg = 'otros'"
+          >
+            Otros
+          </button>
+        </div>
+
+        <select
+          v-model="selectedGame"
+          aria-label="Filtrar estadísticas por juego"
+          class="px-3 py-1.5 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-xs font-bold text-gray-800 dark:text-gray-200 outline-none focus:ring-2 focus:ring-brand-500"
         >
-          Todas
-        </button>
-        <button
-          type="button"
-          class="px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer"
-          :class="selectedOrg === 'onlae' ? 'bg-white dark:bg-gray-900 text-blue-600 shadow-xs' : 'text-gray-500 hover:text-gray-900 dark:hover:text-white'"
-          @click="selectedOrg = 'onlae'"
-        >
-          ONLAE
-        </button>
-        <button
-          type="button"
-          class="px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer"
-          :class="selectedOrg === 'once' ? 'bg-white dark:bg-gray-900 text-emerald-600 shadow-xs' : 'text-gray-500 hover:text-gray-900 dark:hover:text-white'"
-          @click="selectedOrg = 'once'"
-        >
-          ONCE
-        </button>
-        <button
-          type="button"
-          class="px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer"
-          :class="selectedOrg === 'otros' ? 'bg-white dark:bg-gray-900 text-purple-600 shadow-xs' : 'text-gray-500 hover:text-gray-900 dark:hover:text-white'"
-          @click="selectedOrg = 'otros'"
-        >
-          Otros
-        </button>
+          <option value="all">Todos los juegos</option>
+          <option v-for="g in availableGames" :key="g.id" :value="g.id">
+            {{ g.name }}
+          </option>
+        </select>
       </div>
     </div>
 

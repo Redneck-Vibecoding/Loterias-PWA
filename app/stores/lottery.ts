@@ -524,6 +524,24 @@ export const useLotteryStore = defineStore('lottery', {
           notes: 'Pendiente de celebrar el sorteo',
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString()
+        },
+        {
+          id: 'sample-14',
+          title: 'Décimo Lotería Nacional Sábado',
+          organization: 'onlae',
+          game: 'nacional',
+          gameName: 'Lotería Nacional',
+          date: d(2),
+          drawDate: d(1),
+          numbers: '04215 Fracción 3 Serie 12',
+          betsCount: 1,
+          cost: 6.00,
+          status: 'pending',
+          prize: 0,
+          verified: true,
+          notes: 'Listo para comprobar en Sorteos',
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString()
         }
       ]
 

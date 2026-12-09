@@ -13,8 +13,11 @@ export interface ParsedLotteryData {
   rawText: string
 }
 
+const stripAccents = (value: string): string =>
+  value.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+
 export const parseLotteryTicketText = (text: string): ParsedLotteryData => {
-  const upper = text.toUpperCase()
+  const upper = stripAccents(text).toUpperCase()
 
   let organization: LotteryOrganization = 'onlae'
   let game = 'bonoloto'
@@ -48,7 +51,7 @@ export const parseLotteryTicketText = (text: string): ParsedLotteryData => {
   } else if (upper.includes('LOTERIA NACIONAL') || (upper.includes('DECIMO') && !upper.includes('ONCE'))) {
     organization = 'onlae'
     game = 'nacional'
-  } else if (upper.includes('NAVIDAD') || upper.includes('EL NIÑO')) {
+  } else if (upper.includes('NAVIDAD') || upper.includes('EL NINO')) {
     organization = 'onlae'
     game = 'navidad_nino'
   } else if (upper.includes('CUPONAZO')) {
@@ -117,15 +120,14 @@ export const parseLotteryTicketText = (text: string): ParsedLotteryData => {
     betsCount = parseInt(betsMatch[1], 10)
   }
 
-  // Detect Played Numbers / Series
-  const seriesFracMatch = text.match(/(?:SERIE\s*[:=]?\s*(\d+))?[,\s]*(?:FRACC?I[OÓ]N\s*[:=]?\s*(\d+))?/i)
+  // Detect Played Numbers / Series / Fraction
+  const serieMatch = text.match(/serie\s*[:=]?\s*(\d+)/i)
+  const fracMatch = text.match(/(?:fracc?i[oó]n|frac\.?)\s*[:=]?\s*(\d+)/i)
   const numbersMatch = text.match(/\b\d{5}\b/)
   if (numbersMatch) {
     numbers = numbersMatch[0]
-    if (seriesFracMatch && (seriesFracMatch[1] || seriesFracMatch[2])) {
-      if (seriesFracMatch[1]) numbers += ` Serie ${seriesFracMatch[1]}`
-      if (seriesFracMatch[2]) numbers += ` Frac. ${seriesFracMatch[2]}`
-    }
+    if (fracMatch?.[1]) numbers += ` Frac. ${fracMatch[1]}`
+    if (serieMatch?.[1]) numbers += ` Serie ${serieMatch[1]}`
   }
 
   const gameDef = getGameById(game)

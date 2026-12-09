@@ -83,6 +83,81 @@ export const REGLAS: Record<JuegoComprobable, ReglaJuego> = {
       euro('13', 2, 0),
     ],
   },
+  nacional: {
+    id: 'nacional',
+    numeros: { cantidad: 1, min: 0, max: 99999 },
+    complementario: false,
+    reintegro: true,
+    importeReintegro: 6,
+    caducidadMeses: 3,
+    categorias: [
+      { id: 'especial', etiqueta: 'Premio Especial (1º + Frac. + Serie)', aciertos: 5 },
+      { id: '1', etiqueta: '1º Premio (5 cifras)', aciertos: 5 },
+      { id: '2', etiqueta: '2º Premio (5 cifras)', aciertos: 5 },
+      { id: 'aprox_1', etiqueta: 'Aproximación 1º Premio', aciertos: 4 },
+      { id: 'aprox_2', etiqueta: 'Aproximación 2º Premio', aciertos: 4 },
+      { id: 'centena_1', etiqueta: 'Centena 1º Premio', aciertos: 3 },
+      { id: 'centena_2', etiqueta: 'Centena 2º Premio', aciertos: 3 },
+      { id: 'term_4_1', etiqueta: '4 últimas cifras 1º Premio', aciertos: 4 },
+      { id: 'term_3_1', etiqueta: '3 últimas cifras 1º Premio', aciertos: 3 },
+      { id: 'term_2_1', etiqueta: '2 últimas cifras 1º Premio', aciertos: 2 },
+      { id: 'extraccion_4', etiqueta: 'Extracción de 4 cifras', aciertos: 4 },
+      { id: 'extraccion_3', etiqueta: 'Extracción de 3 cifras', aciertos: 3 },
+      { id: 'extraccion_2', etiqueta: 'Extracción de 2 cifras', aciertos: 2 },
+    ],
+  },
+}
+
+export type NacionalDrawPresetKey = 'jueves' | 'sabado' | 'especial'
+
+export interface NacionalPrizePreset {
+  precioDecimo: number
+  premios: Record<string, number>
+}
+
+/** Standard SELAE per-décimo prize tables for Lotería Nacional draws. */
+export const NACIONAL_PRIZE_PRESETS: Record<NacionalDrawPresetKey, NacionalPrizePreset> = {
+  jueves: {
+    precioDecimo: 3,
+    premios: {
+      '1': 30000,
+      '2': 6000,
+      aprox_1: 1200,
+      aprox_2: 747,
+      centena_1: 30,
+      centena_2: 15,
+      term_4_1: 75,
+      term_3_1: 15,
+      term_2_1: 6,
+      extraccion_4: 75,
+      extraccion_3: 15,
+      extraccion_2: 6,
+      reintegro: 3,
+    },
+  },
+  sabado: {
+    precioDecimo: 6,
+    premios: {
+      '1': 60000,
+      '2': 12000,
+      aprox_1: 1000,
+      aprox_2: 554,
+      centena_1: 30,
+      centena_2: 30,
+      term_3_1: 30,
+      term_2_1: 12,
+      extraccion_4: 150,
+      extraccion_3: 30,
+      extraccion_2: 12,
+      reintegro: 6,
+    },
+  },
+  especial: {
+    precioDecimo: 12,
+    premios: {
+      reintegro: 12,
+    },
+  },
 }
 
 export const esJuegoComprobable = (j: string): j is JuegoComprobable =>

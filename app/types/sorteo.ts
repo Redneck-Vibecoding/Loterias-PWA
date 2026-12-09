@@ -1,5 +1,5 @@
-/** Juegos con reglas de comprobación implementadas (fase 1). */
-export type JuegoComprobable = 'primitiva' | 'bonoloto' | 'euromillones'
+/** Juegos con reglas de comprobación implementadas. */
+export type JuegoComprobable = 'primitiva' | 'bonoloto' | 'euromillones' | 'nacional'
 
 export type OrigenSorteo = 'manual' | 'ocr' | 'importado' | 'remoto'
 
@@ -9,6 +9,19 @@ export interface PremioCategoria {
   /** Importe por apuesta ganadora. null = aún no conocido / sin rellenar. */
   importe: number | null
   acertantes?: number
+}
+
+/** Draw-specific winning data for Lotería Nacional. */
+export interface DatosSorteoNacional {
+  primerPremio: string
+  segundoPremio?: string
+  fraccionEspecial?: number
+  serieEspecial?: number
+  extracciones4?: string[]
+  extracciones3?: string[]
+  extracciones2?: string[]
+  reintegros: number[]
+  precioDecimo?: number
 }
 
 /** Resultado oficial de un sorteo. Se guarda aparte de los boletos. */
@@ -21,6 +34,7 @@ export interface Sorteo {
   complementario?: number
   reintegro?: number
   estrellas?: number[]
+  nacional?: DatosSorteoNacional
   premios: PremioCategoria[]
   origen: OrigenSorteo
   actualizadoEn: string
@@ -29,6 +43,10 @@ export interface Sorteo {
 export interface Apuesta {
   numeros: number[]
   estrellas?: number[]
+  numeroNacional?: string
+  fraccion?: number
+  serie?: number
+  decimos?: number
 }
 
 /**
@@ -43,6 +61,8 @@ export interface BoletoComprobable {
   apuestas: Apuesta[]
   /** Reintegro del boleto (0-9). Es del boleto, no de cada apuesta. */
   reintegro?: number
+  /** Unit price per bet or décimo used as fallback for refund amount. */
+  costeUnitario?: number
   /** false si los números vienen de OCR y el usuario no los ha confirmado. */
   verificado: boolean
   estadoActual?: string
@@ -61,6 +81,8 @@ export interface ResultadoApuesta {
   complementario: boolean
   estrellas: number
   categoria: string | null
+  categorias?: string[]
+  decimos?: number
   importe: number | null
 }
 

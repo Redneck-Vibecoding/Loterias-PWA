@@ -3,6 +3,7 @@ import { useLotteryStore, type LotteryTicket } from '~/stores/lottery'
 import { useSorteosStore } from '~/stores/sorteos'
 import type {
   BoletoComprobable,
+  DatosSorteoNacional,
   JuegoComprobable,
   PremioCategoria,
   ResultadoComprobacion,
@@ -44,6 +45,61 @@ export interface VerificationOptions {
 }
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+const FIVE_DIGITS_RE = /^\d{5}$/
+
+const normalizeNationalCode = (raw: unknown, width: number): string => {
+  if (typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 && raw < 10 ** width) {
+    return String(raw).padStart(width, '0')
+  }
+  if (typeof raw === 'string') {
+    return raw.trim()
+  }
+  return ''
+}
+
+const normalizeNationalExtractionList = (raw: unknown, width: number): string[] | undefined => {
+  if (!Array.isArray(raw)) return undefined
+  return raw
+    .map(item => normalizeNationalCode(item, width))
+    .filter(Boolean)
+}
+
+const parseOptionalIntField = (raw: unknown): number | undefined => {
+  if (raw === undefined || raw === null || raw === '') return undefined
+  const num = Number(raw)
+  return Number.isFinite(num) ? num : Number.NaN
+}
+
+const parseNacionalDrawData = (rec: Record<string, unknown>): DatosSorteoNacional => {
+  const src = rec.nacional && typeof rec.nacional === 'object'
+    ? (rec.nacional as Record<string, unknown>)
+    : rec
+
+  const primerPremio = normalizeNationalCode(src.primerPremio, 5)
+  const rawSegundo = normalizeNationalCode(src.segundoPremio, 5)
+  const segundoPremio = rawSegundo || undefined
+  const fraccionEspecial = parseOptionalIntField(src.fraccionEspecial)
+  const serieEspecial = parseOptionalIntField(src.serieEspecial)
+  const extracciones4 = normalizeNationalExtractionList(src.extracciones4, 4)
+  const extracciones3 = normalizeNationalExtractionList(src.extracciones3, 3)
+  const extracciones2 = normalizeNationalExtractionList(src.extracciones2, 2)
+  const reintegros = Array.isArray(src.reintegros)
+    ? src.reintegros.map(Number)
+    : []
+  const precioDecimo = parseOptionalIntField(src.precioDecimo)
+
+  return {
+    primerPremio,
+    segundoPremio,
+    fraccionEspecial,
+    serieEspecial,
+    extracciones4,
+    extracciones3,
+    extracciones2,
+    reintegros,
+    precioDecimo
+  }
+}
 
 const defaultToday = (): string => {
   const now = new Date()
@@ -81,6 +137,7 @@ export function useTicketVerification(options: VerificationOptions = {}) {
             complementario: draw.complementario,
             reintegro: draw.reintegro,
             estrellas: draw.estrellas,
+            nacional: draw.nacional,
             premios: draw.premios,
             origen: draw.origen
           })
@@ -251,7 +308,15 @@ export function useTicketVerification(options: VerificationOptions = {}) {
         continue
       }
 
-      const numeros = Array.isArray(rec.numeros) ? rec.numeros.map(Number) : []
+      const nacional = normalizedGame === 'nacional' ? parseNacionalDrawData(rec) : undefined
+      const numeros = normalizedGame === 'nacional'
+        ? [
+            ...(FIVE_DIGITS_RE.test(nacional!.primerPremio) ? [Number(nacional!.primerPremio)] : []),
+            ...(nacional!.segundoPremio && FIVE_DIGITS_RE.test(nacional!.segundoPremio)
+              ? [Number(nacional!.segundoPremio)]
+              : [])
+          ]
+        : (Array.isArray(rec.numeros) ? rec.numeros.map(Number) : [])
       const complementario = rec.complementario !== undefined && rec.complementario !== null
         ? Number(rec.complementario)
         : undefined
@@ -279,6 +344,7 @@ export function useTicketVerification(options: VerificationOptions = {}) {
         complementario,
         reintegro,
         estrellas,
+        nacional,
         premios,
         origen: rec.origen === 'remoto' ? 'remoto' : 'importado'
       }

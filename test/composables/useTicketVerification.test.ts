@@ -247,4 +247,57 @@ describe('useTicketVerification', () => {
     expect(verification.proposals.value[0]!.result.estado).toBe('premiado')
     expect(verification.proposals.value[0]!.result.premioTotal).toBe(50_000_000)
   })
+
+  it('imports Lotería Nacional JSON draws, generates cumulative proposals and tracks uncollected prizes', async () => {
+    const lotteryStore = useLotteryStore()
+    await lotteryStore.saveTicket(
+      buildTicket({
+        id: 't-nac-1',
+        title: 'Décimo Sábado',
+        game: 'nacional',
+        gameName: 'Lotería Nacional',
+        drawDate: '2026-11-21',
+        numbers: '04218 Fracción 2 Serie 5',
+        betsCount: 2,
+        cost: 12,
+        verified: true
+      })
+    )
+
+    const verification = useTicketVerification({ today: () => '2026-11-25' })
+    await verification.initialize()
+
+    const payload = JSON.stringify({
+      juego: 'nacional',
+      fecha: '2026-11-21',
+      nacional: {
+        primerPremio: '04215',
+        segundoPremio: '18902',
+        reintegros: [5, 1, 8],
+        precioDecimo: 6
+      },
+      premios: [
+        { categoria: '1', importe: 60000 },
+        { categoria: 'centena_1', importe: 30 },
+        { categoria: 'reintegro', importe: 6 }
+      ]
+    })
+
+    const importRes = await verification.importDrawsFromJson(payload)
+    expect(importRes.imported).toBe(1)
+    expect(importRes.errors).toEqual([])
+
+    expect(verification.proposals.value).toHaveLength(1)
+    const proposal = verification.proposals.value[0]!
+    expect(proposal.result.estado).toBe('premiado')
+    expect(proposal.result.premioTotal).toBe(72) // (30 + 6) * 2 décimos
+
+    const confirmRes = await verification.confirmProposal('t-nac-1')
+    expect(confirmRes.ok).toBe(true)
+
+    const updated = lotteryStore.tickets.find(t => t.id === 't-nac-1')!
+    expect(updated.status).toBe('won')
+    expect(updated.prize).toBe(72)
+    expect(verification.uncollectedPrizes.value.map(u => u.ticket.id)).toContain('t-nac-1')
+  })
 })

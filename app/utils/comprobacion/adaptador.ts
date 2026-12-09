@@ -29,7 +29,7 @@ const stripAccents = (value: string): string =>
 
 /**
  * Normalizes a ticket's game identifier or display name into one of the
- * supported SELAE checkable games ('primitiva' | 'bonoloto' | 'euromillones').
+ * supported SELAE checkable games ('primitiva' | 'bonoloto' | 'euromillones' | 'nacional').
  * Unsupported games return null so they are safely ignored.
  */
 export function normalizeCheckableGame(game: string, gameName?: string): JuegoComprobable | null {
@@ -43,7 +43,7 @@ export function normalizeCheckableGame(game: string, gameName?: string): JuegoCo
       return normalized
     }
 
-    if (normalized.includes('gordo')) {
+    if (normalized.includes('gordo') || normalized.includes('internacional')) {
       return null
     }
     if (normalized === 'la primitiva' || normalized.includes('primitiva')) {
@@ -54,6 +54,13 @@ export function normalizeCheckableGame(game: string, gameName?: string): JuegoCo
     }
     if (normalized.includes('euromillon')) {
       return 'euromillones'
+    }
+    if (
+      normalized === 'nacional'
+      || normalized.includes('loteria nacional')
+      || normalized.includes('lot. nacional')
+    ) {
+      return 'nacional'
     }
   }
 
@@ -126,7 +133,38 @@ export function parseTicketNumbers(
   const bets: Apuesta[] = []
 
   for (const line of lines) {
-    if (game === 'euromillones') {
+    if (game === 'nacional') {
+      let cleaned = line
+      let fraccion: number | undefined
+      let serie: number | undefined
+
+      const fracRegex = /(?:fracc?i[oó]n|frac\.?)\s*[:=]?\s*(\d+)/i
+      const fracMatch = cleaned.match(fracRegex)
+      if (fracMatch?.[1]) {
+        fraccion = Number.parseInt(fracMatch[1], 10)
+        cleaned = cleaned.replace(fracRegex, ' ')
+      }
+
+      const serieRegex = /serie\s*[:=]?\s*(\d+)/i
+      const serieMatch = cleaned.match(serieRegex)
+      if (serieMatch?.[1]) {
+        serie = Number.parseInt(serieMatch[1], 10)
+        cleaned = cleaned.replace(serieRegex, ' ')
+      }
+
+      cleaned = cleaned.replace(/\b(\d{2})\.(\d{3})\b/g, '$1$2')
+      const numMatch = cleaned.match(/\d+/)
+      if (numMatch?.[0]) {
+        const token = numMatch[0]
+        const bet: Apuesta = {
+          numeros: [Number.parseInt(token, 10)],
+          numeroNacional: token
+        }
+        if (fraccion !== undefined) bet.fraccion = fraccion
+        if (serie !== undefined) bet.serie = serie
+        bets.push(bet)
+      }
+    } else if (game === 'euromillones') {
       const starSplit = line.split(/\+|estrellas?\s*[:=]?|\be\s*[:=]|\*/i)
       const mainNums = extractIntegers(starSplit[0] ?? '')
       const starNums = starSplit.length > 1 ? extractIntegers(starSplit.slice(1).join(' ')) : []
@@ -178,7 +216,7 @@ export function mapVerificationStateToTicketStatus(state: EstadoComprobacion): L
 
 /**
  * Adapts a stored LotteryTicket into a BoletoComprobable for the pure checker.
- * Returns null for unsupported games (e.g., ONCE, Lotería Nacional, Rifas).
+ * Returns null for unsupported games (e.g., ONCE, Rifas).
  */
 export function adaptTicketToCheckable(ticket: LotteryTicket): BoletoComprobable | null {
   const normalizedGame = normalizeCheckableGame(ticket.game, ticket.gameName)
@@ -190,12 +228,24 @@ export function adaptTicketToCheckable(ticket: LotteryTicket): BoletoComprobable
   const parsed = parseTicketNumbers(ticket.numbers, normalizedGame)
   const isVerified = ticket.verified === true && !ticket.ocrExtracted ? true : ticket.verified === true
 
+  let costeUnitario: number | undefined
+  if (normalizedGame === 'nacional') {
+    if (parsed.bets.length === 1 && ticket.betsCount && ticket.betsCount > 1) {
+      parsed.bets[0]!.decimos = ticket.betsCount
+    }
+    if (ticket.cost > 0) {
+      const units = Math.max(1, ticket.betsCount || parsed.bets.length || 1)
+      costeUnitario = Math.round((ticket.cost / units) * 100) / 100
+    }
+  }
+
   return {
     id: ticket.id,
     juego: normalizedGame,
     fechaSorteo,
     apuestas: parsed.bets,
     reintegro: parsed.refund,
+    costeUnitario,
     verificado: isVerified,
     estadoActual: mapTicketStatusToVerificationState(ticket.status)
   }

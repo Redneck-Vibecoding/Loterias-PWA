@@ -91,7 +91,8 @@ const handleEditTicket = (ticket: LotteryTicket) => {
 const GAME_LABELS: Record<JuegoComprobable, string> = {
   primitiva: 'La Primitiva',
   bonoloto: 'Bonoloto',
-  euromillones: 'Euromillones'
+  euromillones: 'Euromillones',
+  nacional: 'Lotería Nacional'
 }
 </script>
 
@@ -109,7 +110,7 @@ const GAME_LABELS: Record<JuegoComprobable, string> = {
             Sorteos y Comprobación
           </h1>
           <p class="text-sm text-blue-100 mt-1 max-w-xl">
-            Carga los resultados de Primitiva, Bonoloto y Euromillones y confirma los premios de tus boletos pendientes sin enviar datos fuera del dispositivo.
+            Carga los resultados de Primitiva, Bonoloto, Euromillones y Lotería Nacional y confirma los premios de tus boletos pendientes sin enviar datos fuera del dispositivo.
           </p>
         </div>
 
@@ -319,7 +320,7 @@ const GAME_LABELS: Record<JuegoComprobable, string> = {
           Todavía no hay sorteos guardados
         </h3>
         <p class="text-xs text-gray-500 dark:text-gray-400">
-          Carga tu primer resultado de Primitiva, Bonoloto o Euromillones para comprobar tus resguardos.
+          Carga tu primer resultado de Primitiva, Bonoloto, Euromillones o Lotería Nacional para comprobar tus resguardos.
         </p>
         <UButton
           color="primary"
@@ -367,7 +368,39 @@ const GAME_LABELS: Record<JuegoComprobable, string> = {
             </div>
           </div>
 
-          <div class="flex flex-wrap items-center gap-1.5">
+          <div v-if="draw.juego === 'nacional' && draw.nacional" class="space-y-2 text-xs">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="px-2.5 py-1 rounded-xl bg-brand-600 text-white font-mono font-black tracking-wider">
+                1º: {{ draw.nacional.primerPremio }}
+              </span>
+              <span
+                v-if="draw.nacional.segundoPremio"
+                class="px-2.5 py-1 rounded-xl bg-blue-100 dark:bg-blue-900/60 text-blue-900 dark:text-blue-100 font-mono font-black tracking-wider"
+              >
+                2º: {{ draw.nacional.segundoPremio }}
+              </span>
+              <span
+                v-if="draw.nacional.fraccionEspecial !== undefined && draw.nacional.serieEspecial !== undefined"
+                class="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200 font-bold"
+              >
+                Especial: F{{ draw.nacional.fraccionEspecial }} · S{{ draw.nacional.serieEspecial }}
+              </span>
+              <span
+                v-if="draw.nacional.reintegros.length > 0"
+                class="px-2 py-0.5 rounded-full bg-cyan-100 dark:bg-cyan-900/60 text-cyan-800 dark:text-cyan-200 font-bold"
+              >
+                R: {{ draw.nacional.reintegros.join(', ') }}
+              </span>
+            </div>
+
+            <div class="flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-mono text-gray-500 dark:text-gray-400">
+              <span v-if="draw.nacional.extracciones4?.length">4 cif.: {{ draw.nacional.extracciones4.join(', ') }}</span>
+              <span v-if="draw.nacional.extracciones3?.length">3 cif.: {{ draw.nacional.extracciones3.join(', ') }}</span>
+              <span v-if="draw.nacional.extracciones2?.length">2 cif.: {{ draw.nacional.extracciones2.join(', ') }}</span>
+            </div>
+          </div>
+
+          <div v-else class="flex flex-wrap items-center gap-1.5">
             <span
               v-for="num in draw.numeros"
               :key="`d-${draw.id}-${num}`"

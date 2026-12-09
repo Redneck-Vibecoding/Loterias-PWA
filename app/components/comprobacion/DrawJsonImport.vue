@@ -42,6 +42,33 @@ const EXAMPLE_JSON = JSON.stringify([
       { categoria: '10', importe: 11.4 },
       { categoria: '13', importe: 4.5 }
     ]
+  },
+  {
+    juego: 'nacional',
+    fecha: '2026-11-21',
+    nacional: {
+      primerPremio: '04215',
+      segundoPremio: '18902',
+      extracciones4: ['1234', '5678'],
+      extracciones3: ['215', '890'],
+      extracciones2: ['15', '02'],
+      reintegros: [5, 1, 8],
+      precioDecimo: 6
+    },
+    premios: [
+      { categoria: '1', importe: 60000 },
+      { categoria: '2', importe: 12000 },
+      { categoria: 'aprox_1', importe: 1000 },
+      { categoria: 'aprox_2', importe: 554 },
+      { categoria: 'centena_1', importe: 30 },
+      { categoria: 'centena_2', importe: 30 },
+      { categoria: 'term_3_1', importe: 30 },
+      { categoria: 'term_2_1', importe: 12 },
+      { categoria: 'extraccion_4', importe: 150 },
+      { categoria: 'extraccion_3', importe: 30 },
+      { categoria: 'extraccion_2', importe: 12 },
+      { categoria: 'reintegro', importe: 6 }
+    ]
   }
 ], null, 2)
 
@@ -137,7 +164,7 @@ const handleImport = async () => {
     <textarea
       v-model="jsonText"
       rows="10"
-      placeholder="Pega aquí el JSON con los resultados oficiales de Primitiva, Bonoloto o Euromillones..."
+      placeholder="Pega aquí el JSON con los resultados oficiales de Primitiva, Bonoloto, Euromillones o Lotería Nacional..."
       class="w-full p-3 rounded-2xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 font-mono text-xs text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
     />
 
