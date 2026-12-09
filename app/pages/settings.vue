@@ -204,13 +204,14 @@ const handleShareApp = async () => {
       </div>
 
       <div class="flex flex-wrap items-center justify-between gap-2 sm:gap-3 w-full">
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <span class="text-[11px] font-bold uppercase tracking-wider text-blue-200">Versión</span>
-          <span class="px-2.5 py-1 rounded-xl bg-white/15 border border-white/25 font-mono text-xs sm:text-sm font-black text-white">
-            v{{ appVersion }}
-          </span>
-          <span v-if="appReleaseDate" class="text-xs text-blue-100 hidden sm:inline">
-            ({{ appReleaseDate }})
+          <span class="inline-flex flex-wrap items-center gap-x-1.5 px-2.5 py-1 rounded-xl bg-white/15 border border-white/25 font-mono text-xs sm:text-sm font-black text-white">
+            <span>v{{ appVersion }}</span>
+            <template v-if="appReleaseDate">
+              <span class="opacity-60">·</span>
+              <span class="text-[11px] sm:text-xs font-semibold text-blue-100">{{ appReleaseDate }}</span>
+            </template>
           </span>
         </div>
 

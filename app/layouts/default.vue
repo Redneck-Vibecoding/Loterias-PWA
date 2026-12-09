@@ -27,7 +27,7 @@ const links = [
   }
 ]
 
-const { public: { appVersion } } = useRuntimeConfig()
+const { public: { appVersion, appReleaseDate } } = useRuntimeConfig()
 </script>
 
 <template>
@@ -47,7 +47,7 @@ const { public: { appVersion } } = useRuntimeConfig()
     <footer class="hidden md:block border-t border-slate-200 dark:border-slate-800 py-6 text-center text-xs text-slate-500">
       <p>
         &copy; {{ new Date().getFullYear() }} LotoControl PWA · Control de Loterías del ONLAE, ONCE y Otros
-        <span class="ml-2 opacity-60">v{{ appVersion }}</span>
+        <span class="ml-2 opacity-60">v{{ appVersion }}<template v-if="appReleaseDate"> · {{ appReleaseDate }}</template></span>
       </p>
     </footer>
   </div>

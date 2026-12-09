@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const { public: { appVersion } } = useRuntimeConfig()
+const { public: { appVersion, appReleaseDate } } = useRuntimeConfig()
 </script>
 
 <template>
@@ -20,7 +20,7 @@ const { public: { appVersion } } = useRuntimeConfig()
           <span class="font-semibold text-gray-700 dark:text-gray-300">Versió:</span>
           <span
             class="ml-2 font-mono bg-white dark:bg-gray-900 px-1.5 py-0.5 rounded border border-gray-200 dark:border-gray-700">v{{
-              appVersion }}</span>
+              appVersion }}<template v-if="appReleaseDate"> · {{ appReleaseDate }}</template></span>
           <span class="mx-3 text-gray-300 dark:text-gray-700">|</span>
           <span class="text-gray-500">&copy; 2026 Cuánto llevo gastao</span>
         </div>
