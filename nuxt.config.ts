@@ -241,7 +241,25 @@ export default defineNuxtConfig({
       ]
     },
     workbox: {
-      globPatterns: ['**/*.{js,css,html,png,svg,ico,woff2,wasm}']
+      globPatterns: ['**/*.{js,css,html,png,svg,ico,woff2,wasm}'],
+      globIgnores: ['**/resultados.json'],
+      runtimeCaching: [
+        {
+          urlPattern: /\/resultados\.json(?:\?.*)?$/,
+          handler: 'NetworkFirst',
+          options: {
+            cacheName: 'selae-resultados-json',
+            networkTimeoutSeconds: 3,
+            expiration: {
+              maxEntries: 4,
+              maxAgeSeconds: 60 * 60 * 24 * 14
+            },
+            cacheableResponse: {
+              statuses: [0, 200]
+            }
+          }
+        }
+      ]
     },
     client: {
       installPrompt: true,

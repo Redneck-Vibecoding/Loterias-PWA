@@ -23,6 +23,7 @@
     "test:watch": "cross-env TZ=Europe/Madrid vitest",
     "test:coverage": "cross-env TZ=Europe/Madrid vitest run --coverage",
     "generate-icons": "npx pwa-asset-generator public/icon.svg public/ --opaque false --icon-only --favicon --mstile --type png",
+    "fetch:results": "node scripts/fetch-selae-results.mjs",
     "seed": "node scripts/seed.js",
     "seed:reset": "node scripts/seed.js --reset",
     "seed:clear": "node scripts/seed.js --clear"

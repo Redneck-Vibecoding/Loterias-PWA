@@ -17,7 +17,12 @@ import {
   type PrizeClaimInfo
 } from '~/utils/comprobacion/adaptador'
 import { idSorteo } from '~/utils/comprobacion/comprobar'
-import { localDrawSource, type DrawResultSource } from '~/utils/comprobacion/fuente'
+import {
+  loadSelaeResultsFeed,
+  localDrawSource,
+  type DrawExtraMeta,
+  type DrawResultSource
+} from '~/utils/comprobacion/fuente'
 import { evaluarPendientes } from '~/utils/comprobacion/lote'
 import { esJuegoComprobable, REGLAS } from '~/utils/comprobacion/reglas'
 import { validarSorteo } from '~/utils/comprobacion/validar'
@@ -118,6 +123,11 @@ export function useTicketVerification(options: VerificationOptions = {}) {
 
   const isLoading = ref(false)
   const isReady = computed(() => sorteosStore.cargado)
+  const isSyncingOfficial = ref(false)
+  const officialUpdatedAt = ref<string | null>(null)
+  const officialStatus = ref<'ok' | 'partial' | 'error' | 'offline' | null>(null)
+  const officialExtrasById = ref<Record<string, DrawExtraMeta>>({})
+  const isOfflineMode = ref(typeof navigator !== 'undefined' ? navigator.onLine === false : false)
 
   /**
    * Loads draw results from the configured source and ensures local store hydration.
@@ -147,6 +157,70 @@ export function useTicketVerification(options: VerificationOptions = {}) {
       isLoading.value = false
     }
   }
+
+  /**
+   * Sincroniza los últimos 10 sorteos oficiales por juego desde `resultados.json`
+   * sin sobrescribir ediciones manuales del usuario y respetando caché offline.
+   */
+  async function syncOfficialResults(feedUrl?: string): Promise<void> {
+    if (isSyncingOfficial.value) return
+    isSyncingOfficial.value = true
+
+    const navOffline = typeof navigator !== 'undefined' && navigator.onLine === false
+    isOfflineMode.value = navOffline
+
+    try {
+      await sorteosStore.cargar()
+      const feed = await loadSelaeResultsFeed(feedUrl)
+      officialUpdatedAt.value = feed.updatedAt
+      officialExtrasById.value = feed.extrasById
+      officialStatus.value = navOffline ? 'offline' : feed.status
+
+      for (const draw of feed.draws) {
+        const existing = sorteosStore.buscar(draw.juego, draw.fecha)
+        if (existing && existing.origen === 'manual') {
+          continue
+        }
+        await sorteosStore.guardar({
+          juego: draw.juego,
+          fecha: draw.fecha,
+          numeros: draw.numeros,
+          complementario: draw.complementario,
+          reintegro: draw.reintegro,
+          estrellas: draw.estrellas,
+          nacional: draw.nacional,
+          premios: draw.premios,
+          origen: 'remoto'
+        })
+      }
+    } catch (err) {
+      console.warn('No se pudo actualizar resultados.json desde la red:', err)
+      isOfflineMode.value = true
+      officialStatus.value = 'offline'
+    } finally {
+      isSyncingOfficial.value = false
+    }
+  }
+
+  const officialFeedByGame = computed<Record<JuegoComprobable, Sorteo[]>>(() => {
+    const grouped: Record<JuegoComprobable, Sorteo[]> = {
+      nacional: [],
+      primitiva: [],
+      bonoloto: [],
+      euromillones: []
+    }
+    for (const draw of sorteosStore.lista) {
+      if (draw.juego in grouped) {
+        grouped[draw.juego].push(draw)
+      }
+    }
+    for (const key of Object.keys(grouped) as JuegoComprobable[]) {
+      grouped[key] = grouped[key]
+        .sort((a, b) => b.fecha.localeCompare(a.fecha))
+        .slice(0, 10)
+    }
+    return grouped
+  })
 
   const checkableTickets = computed(() => adaptTicketsToCheckable(lotteryStore.tickets))
 
@@ -412,6 +486,12 @@ export function useTicketVerification(options: VerificationOptions = {}) {
   return {
     isLoading,
     isReady,
+    isSyncingOfficial,
+    isOfflineMode,
+    officialUpdatedAt,
+    officialStatus,
+    officialExtrasById,
+    officialFeedByGame,
     draws: computed(() => sorteosStore.lista),
     proposals,
     withoutResult,
@@ -419,6 +499,7 @@ export function useTicketVerification(options: VerificationOptions = {}) {
     uncollectedPrizes,
     expiringSoonPrizes,
     initialize,
+    syncOfficialResults,
     saveDrawResult,
     importDrawsFromJson,
     confirmProposal,

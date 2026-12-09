@@ -1,0 +1,124 @@
+name: Actualizar Resultados SELAE
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Pasadas escalonadas diarias tras el cierre de los sorteos nocturnos (21:30 - 23:30 hora peninsular)
+    - cron: '45 20 * * *'
+    - cron: '15 21 * * *'
+    - cron: '45 21 * * *'
+    - cron: '30 22 * * *'
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: update-selae-results-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.commit.outputs.changed }}
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Obtener últimos 10 sorteos oficiales de SELAE
+        run: node scripts/fetch-selae-results.mjs
+
+      - name: Confirmar y subir cambios si resultados.json ha cambiado
+        id: commit
+        run: |
+          if [ -z "$(git status --porcelain -- public/resultados.json)" ]; then
+            echo "Sin cambios nuevos en public/resultados.json."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/resultados.json
+          git commit -m "chore(sorteos): actualizar resultados oficiales SELAE [skip ci]"
+          git push origin "HEAD:${{ github.ref_name }}"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: update
+    if: needs.update.outputs.changed == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar código actualizado
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Compilar sitio estático (Nuxt generate)
+        run: |
+          RAW_TAG="$(git describe --tags --abbrev=0 2>/dev/null || true)"
+          BASE_VERSION="${RAW_TAG#v}"
+          if [ "${{ github.ref }}" != "refs/heads/main" ]; then
+            if [ -n "$RAW_TAG" ]; then
+              COMMITS_AHEAD="$(git rev-list "${RAW_TAG}..HEAD" --count 2>/dev/null || echo 0)"
+            else
+              COMMITS_AHEAD="$(git rev-list HEAD --count 2>/dev/null || echo 0)"
+            fi
+            SHORT_SHA="$(git rev-parse --short HEAD)"
+            export NUXT_PUBLIC_APP_VERSION="${BASE_VERSION:-1.0.0}-dev.${COMMITS_AHEAD}+${SHORT_SHA}"
+          else
+            export NUXT_PUBLIC_APP_VERSION="${BASE_VERSION:-1.0.0}"
+          fi
+          export NUXT_PUBLIC_APP_RELEASE_DATE="$(TZ=Europe/Madrid date +'%Y-%m-%d')"
+          if [ -n "${{ vars['NUXT_APP_BASE_URL'] }}" ]; then
+            BASE_URL="${{ vars['NUXT_APP_BASE_URL'] }}"
+            [[ "${BASE_URL}" != /* ]] && BASE_URL="/${BASE_URL}"
+            [[ "${BASE_URL}" != */ ]] && BASE_URL="${BASE_URL}/"
+            export NUXT_APP_BASE_URL="$BASE_URL"
+          else
+            export NUXT_APP_BASE_URL="/${{ github.event.repository.name || 'Loterias-PWA' }}/"
+          fi
+          echo "Compilando version=$NUXT_PUBLIC_APP_VERSION fecha=$NUXT_PUBLIC_APP_RELEASE_DATE base=$NUXT_APP_BASE_URL"
+          npm run generate
+        env:
+          NODE_OPTIONS: '--max-old-space-size=4096'
+          NITRO_PRESET: github-pages
+          NUXT_PUBLIC_GOOGLE_CLIENT_ID: ${{ vars['NUXT_PUBLIC_GOOGLE_CLIENT_ID'] }}
+
+      - name: Subir artefacto para GitHub Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: .output/public
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pages-deploy
+      cancel-in-progress: false
+    steps:
+      - name: Desplegar en GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
