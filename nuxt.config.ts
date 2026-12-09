@@ -162,6 +162,7 @@ export default defineNuxtConfig({
         'heroicons:adjustments-vertical',
         'heroicons:server-stack',
         'heroicons:share',
+        'heroicons:qr-code',
         'heroicons:clipboard-document-check',
         'heroicons:check-badge',
         'heroicons:exclamation-circle',
@@ -240,7 +241,7 @@ export default defineNuxtConfig({
       ]
     },
     workbox: {
-      globPatterns: ['**/*.{js,css,html,png,svg,ico,woff2}']
+      globPatterns: ['**/*.{js,css,html,png,svg,ico,woff2,wasm}']
     },
     client: {
       installPrompt: true,

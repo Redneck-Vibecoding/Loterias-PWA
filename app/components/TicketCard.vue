@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import type { LotteryTicket } from '~/stores/lottery'
+import { formatBarcodeTypeLabel } from '~/utils/barcode'
 import { getPrizeClaimInfo } from '~/utils/comprobacion/adaptador'
 import {
   LOTTERY_ORGANIZATIONS,
@@ -133,6 +134,25 @@ const handleViewPhoto = () => {
           {{ ticket.numbers }}
         </span>
       </div>
+    </div>
+
+    <!-- Scanned Barcode / QR (if any) -->
+    <div
+      v-if="ticket.barcode"
+      class="px-2.5 py-2 rounded-xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200/70 dark:border-emerald-900/50 flex items-center justify-between gap-2 text-xs"
+    >
+      <div class="flex items-center gap-2 min-w-0">
+        <UIcon name="i-heroicons-qr-code" class="size-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+        <span class="font-mono text-gray-700 dark:text-gray-300 truncate">
+          {{ ticket.barcode }}
+        </span>
+      </div>
+      <span
+        v-if="ticket.barcodeFormat"
+        class="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-200 text-[10px] font-bold shrink-0"
+      >
+        {{ formatBarcodeTypeLabel(ticket.barcodeFormat) }}
+      </span>
     </div>
 
     <!-- Photo Attachment Thumbnail (if present) -->

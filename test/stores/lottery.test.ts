@@ -99,4 +99,30 @@ describe('useLotteryStore', () => {
     expect(wonTickets).toHaveLength(1)
     expect(wonTickets[0]?.status).toBe('won')
   })
+
+  it('finds tickets by scanned barcode in search filter', () => {
+    const store = useLotteryStore()
+
+    store.tickets = [
+      {
+        id: '1',
+        title: 'Décimo Lotería Nacional',
+        organization: 'onlae',
+        game: 'nacional',
+        gameName: 'Lotería Nacional',
+        date: '2026-11-21',
+        barcode: '84123456789012345678',
+        barcodeFormat: 'code_128',
+        cost: 6.00,
+        prize: 0,
+        status: 'pending',
+        createdAt: '2026-11-21T10:00:00Z',
+        updatedAt: '2026-11-21T10:00:00Z'
+      }
+    ]
+
+    const matches = store.getFilteredTickets({ search: '841234567' })
+    expect(matches).toHaveLength(1)
+    expect(matches[0]?.id).toBe('1')
+  })
 })

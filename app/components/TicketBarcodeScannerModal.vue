@@ -1,0 +1,285 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import { QrcodeStream, type DetectedBarcode } from 'vue-qrcode-reader'
+import { useScanFeedback } from '~/composables/useScanFeedback'
+import {
+  SUPPORTED_BARCODE_FORMATS,
+  configureBarcodeDetector,
+  detectBarcodesFromImage,
+  type ScannedBarcode
+} from '~/utils/barcode'
+
+configureBarcodeDetector()
+
+const emit = defineEmits<{
+  (e: 'detected', payload: ScannedBarcode): void
+}>()
+
+const isOpen = defineModel<boolean>('open', { default: false })
+
+const { initAudio, triggerFeedback } = useScanFeedback()
+
+const facingMode = ref<'environment' | 'user'>('environment')
+const torchSupported = ref(false)
+const torchActive = ref(false)
+const cameraError = ref<string | null>(null)
+const imageError = ref<string | null>(null)
+const isScanningImage = ref(false)
+const imageInputRef = ref<HTMLInputElement | null>(null)
+
+const cameraConstraints = computed<MediaTrackConstraints>(() => ({
+  facingMode: facingMode.value
+}))
+
+watch(isOpen, (open) => {
+  if (open) {
+    cameraError.value = null
+    imageError.value = null
+    torchActive.value = false
+    void initAudio()
+  } else {
+    torchActive.value = false
+  }
+})
+
+function paintBoundingBox(detectedCodes: DetectedBarcode[], ctx: CanvasRenderingContext2D): void {
+  for (const code of detectedCodes) {
+    const { boundingBox, cornerPoints } = code
+    ctx.lineWidth = 3
+    ctx.strokeStyle = '#10b981'
+
+    if (cornerPoints && cornerPoints.length >= 2) {
+      ctx.beginPath()
+      ctx.moveTo(cornerPoints[0].x, cornerPoints[0].y)
+      for (let i = 1; i < cornerPoints.length; i++) {
+        ctx.lineTo(cornerPoints[i]!.x, cornerPoints[i]!.y)
+      }
+      ctx.closePath()
+      ctx.stroke()
+    } else if (boundingBox) {
+      ctx.strokeRect(boundingBox.x, boundingBox.y, boundingBox.width, boundingBox.height)
+    }
+  }
+}
+
+const onDetect = (detectedCodes: DetectedBarcode[]) => {
+  const firstValid = detectedCodes.find(code => Boolean(code.rawValue && code.rawValue.trim()))
+  if (!firstValid) return
+
+  triggerFeedback()
+  emit('detected', {
+    rawValue: firstValid.rawValue.trim(),
+    format: String(firstValid.format || 'unknown')
+  })
+  isOpen.value = false
+}
+
+const onCameraOn = (capabilities: Partial<MediaTrackCapabilities>) => {
+  const caps = capabilities as Record<string, unknown>
+  torchSupported.value = 'torch' in caps && Boolean(caps.torch)
+  cameraError.value = null
+}
+
+const onCameraError = (err: { name?: string, message?: string }) => {
+  const errorName = err?.name || ''
+  switch (errorName) {
+    case 'NotAllowedError':
+      cameraError.value = 'Permiso de cámara denegado. Puedes conceder permiso o leer el código desde una imagen.'
+      break
+    case 'NotFoundError':
+      cameraError.value = 'No se ha detectado ninguna cámara disponible en este dispositivo.'
+      break
+    case 'NotReadableError':
+      cameraError.value = 'La cámara está siendo utilizada por otra aplicación.'
+      break
+    case 'OverconstrainedError':
+      cameraError.value = 'La cámara seleccionada no es compatible con las restricciones solicitadas.'
+      break
+    case 'StreamApiNotSupportedError':
+      cameraError.value = 'Este navegador no soporta acceso directo a la cámara.'
+      break
+    case 'InsecureContextError':
+      cameraError.value = 'El acceso a la cámara requiere HTTPS o localhost.'
+      break
+    default:
+      cameraError.value = err?.message || 'No se pudo iniciar la cámara para escanear.'
+  }
+}
+
+const toggleFacingMode = () => {
+  facingMode.value = facingMode.value === 'environment' ? 'user' : 'environment'
+  torchActive.value = false
+}
+
+const retryCamera = () => {
+  cameraError.value = null
+}
+
+const triggerImageSelect = () => {
+  imageError.value = null
+  imageInputRef.value?.click()
+}
+
+const onImageSelected = async (event: Event) => {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+
+  isScanningImage.value = true
+  imageError.value = null
+  try {
+    const detected = await detectBarcodesFromImage(file)
+    const first = detected[0]
+    if (!first) {
+      imageError.value = 'No se encontró ningún código de barras o QR en la imagen seleccionada.'
+      return
+    }
+    triggerFeedback()
+    emit('detected', first)
+    isOpen.value = false
+  } catch (e) {
+    console.error('Error detecting barcode from image:', e)
+    imageError.value = 'No se pudo analizar la imagen en busca de códigos.'
+  } finally {
+    isScanningImage.value = false
+    input.value = ''
+  }
+}
+</script>
+
+<template>
+  <div>
+    <input
+      ref="imageInputRef"
+      type="file"
+      accept="image/*"
+      class="hidden"
+      @change="onImageSelected"
+    >
+
+    <Teleport to="body">
+      <div v-if="isOpen" class="fixed inset-0 z-[60] flex items-stretch sm:items-center justify-center sm:p-4">
+        <div class="fixed inset-0 bg-gray-900/75 backdrop-blur-xs" @click="isOpen = false" />
+
+        <div class="relative z-10 w-full sm:max-w-lg bg-white dark:bg-gray-900 sm:rounded-3xl shadow-2xl border border-gray-200 dark:border-gray-800 flex flex-col max-h-[100dvh] overflow-hidden">
+          <!-- Header -->
+          <div class="flex items-center justify-between p-4 border-b border-gray-100 dark:border-gray-800">
+            <div class="flex items-center gap-2.5">
+              <div class="size-9 rounded-xl bg-brand-50 dark:bg-brand-950 flex items-center justify-center text-brand-600 dark:text-brand-400">
+                <UIcon name="i-heroicons-qr-code" class="size-5" />
+              </div>
+              <div>
+                <h2 class="text-base font-black text-gray-900 dark:text-white">
+                  Escanear Código de Barras / QR
+                </h2>
+                <p class="text-[11px] text-gray-500 dark:text-gray-400">
+                  Lectura 100% local sin enviar datos fuera del dispositivo
+                </p>
+              </div>
+            </div>
+
+            <UButton icon="i-heroicons-x-mark" color="neutral" variant="ghost" size="sm" @click="isOpen = false" />
+          </div>
+
+          <!-- Camera Preview or Error State -->
+          <div class="p-4 space-y-3">
+            <div class="relative aspect-[4/3] w-full rounded-2xl overflow-hidden bg-slate-950 border border-gray-200 dark:border-gray-800 flex items-center justify-center">
+              <QrcodeStream
+                v-if="isOpen && !cameraError"
+                :formats="SUPPORTED_BARCODE_FORMATS"
+                :constraints="cameraConstraints"
+                :torch="torchActive"
+                :track="paintBoundingBox"
+                class="w-full h-full object-cover"
+                @detect="onDetect"
+                @camera-on="onCameraOn"
+                @error="onCameraError"
+              />
+
+              <div v-else-if="cameraError" class="p-6 text-center space-y-3 text-white max-w-xs">
+                <UIcon name="i-heroicons-exclamation-triangle" class="size-10 text-amber-400 mx-auto" />
+                <p class="text-xs text-gray-200 leading-relaxed">
+                  {{ cameraError }}
+                </p>
+                <UButton
+                  size="xs"
+                  color="primary"
+                  variant="subtle"
+                  icon="i-heroicons-arrow-path"
+                  label="Reintentar cámara"
+                  @click="retryCamera"
+                />
+              </div>
+
+              <!-- Viewfinder Guide Overlay -->
+              <div
+                v-if="!cameraError"
+                class="pointer-events-none absolute inset-0 flex items-center justify-center p-6"
+              >
+                <div class="w-full max-w-xs h-32 rounded-2xl border-2 border-dashed border-white/60 shadow-inner" />
+              </div>
+            </div>
+
+            <p class="text-[11px] text-center text-gray-500 dark:text-gray-400">
+              Apunta al código de barras del décimo (Code 128, EAN-13, ITF) o al código QR del resguardo.
+            </p>
+
+            <UAlert
+              v-if="imageError"
+              color="warning"
+              variant="soft"
+              icon="i-heroicons-exclamation-triangle"
+              :title="imageError"
+            />
+          </div>
+
+          <!-- Controls Footer -->
+          <div class="p-4 border-t border-gray-100 dark:border-gray-800 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <UButton
+                type="button"
+                size="xs"
+                color="neutral"
+                variant="outline"
+                icon="i-heroicons-arrow-path"
+                label="Cambiar cámara"
+                @click="toggleFacingMode"
+              />
+              <UButton
+                v-if="torchSupported"
+                type="button"
+                size="xs"
+                :color="torchActive ? 'warning' : 'neutral'"
+                :variant="torchActive ? 'solid' : 'outline'"
+                icon="i-heroicons-bolt"
+                :label="torchActive ? 'Linterna ON' : 'Linterna'"
+                @click="torchActive = !torchActive"
+              />
+            </div>
+
+            <div class="flex items-center gap-2">
+              <UButton
+                type="button"
+                size="xs"
+                color="primary"
+                variant="subtle"
+                icon="i-heroicons-photo"
+                label="Leer desde imagen"
+                :loading="isScanningImage"
+                @click="triggerImageSelect"
+              />
+              <UButton
+                type="button"
+                size="xs"
+                color="neutral"
+                variant="ghost"
+                label="Cerrar"
+                @click="isOpen = false"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+    </Teleport>
+  </div>
+</template>

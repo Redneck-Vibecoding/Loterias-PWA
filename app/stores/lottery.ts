@@ -23,6 +23,8 @@ export interface LotteryTicket {
   drawDate?: string // ISO string of the draw (fecha del sorteo)
   numbers?: string // e.g. "04 15 23 38 42 49 (R: 5)", "74819 serie 4 frac 1"
   betsCount?: number // number of bets played
+  barcode?: string // Scanned 1D/2D barcode or QR payload
+  barcodeFormat?: string // Detected symbology (e.g. 'code_128', 'ean_13', 'qr_code')
   cost: number // Gasto en euros
   status: LotteryStatus // 'pending' | 'won' | 'lost' | 'refund'
   prize: number // Premio obtenido en euros (0 si no premiado o pendiente)
@@ -128,6 +130,7 @@ export const useLotteryStore = defineStore('lottery', {
           t.title.toLowerCase().includes(query) ||
           t.gameName.toLowerCase().includes(query) ||
           (t.numbers && t.numbers.toLowerCase().includes(query)) ||
+          (t.barcode && t.barcode.toLowerCase().includes(query)) ||
           (t.notes && t.notes.toLowerCase().includes(query))
         )
       }

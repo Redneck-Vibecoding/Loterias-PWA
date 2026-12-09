@@ -8,6 +8,12 @@ import {
 } from '~/utils/lotteryGames'
 import { compressImageToDataUrl, fileToDataUrl } from '~/utils/ticket'
 import { getLotteryAttachment } from '~/utils/lotteryAttachments'
+import {
+  detectBarcodesFromImage,
+  formatBarcodeTypeLabel,
+  parseLotteryBarcode,
+  type ScannedBarcode
+} from '~/utils/barcode'
 import { parseLotteryTicketText } from '~/utils/lotteryOcr'
 import { recognizeImages } from '~/utils/ocr'
 
@@ -30,6 +36,7 @@ const isRunningOcr = ref(false)
 // Cropper modal state
 const isCropperOpen = ref(false)
 const rawImageSrc = ref<string | null>(null)
+const isBarcodeScannerOpen = ref(false)
 
 // Hidden file input refs
 const cameraInputRef = ref<HTMLInputElement | null>(null)
@@ -46,6 +53,8 @@ const state = reactive({
   drawDate: new Date().toISOString().slice(0, 10),
   numbers: '',
   betsCount: 1,
+  barcode: undefined as string | undefined,
+  barcodeFormat: undefined as string | undefined,
   cost: 1.00,
   status: 'pending' as LotteryStatus,
   prize: 0,
@@ -111,6 +120,8 @@ const resetForm = () => {
   state.drawDate = new Date().toISOString().slice(0, 10)
   state.numbers = ''
   state.betsCount = 1
+  state.barcode = undefined
+  state.barcodeFormat = undefined
   state.cost = def.defaultCost
   state.status = 'pending'
   state.prize = 0
@@ -136,6 +147,8 @@ watch(() => props.initialData, async (t) => {
     state.drawDate = t.drawDate || t.date || new Date().toISOString().slice(0, 10)
     state.numbers = t.numbers || ''
     state.betsCount = t.betsCount || 1
+    state.barcode = t.barcode
+    state.barcodeFormat = t.barcodeFormat
     state.cost = t.cost || 0
     state.status = t.status || 'pending'
     state.prize = t.prize || 0
@@ -194,12 +207,71 @@ const onFileSelected = async (event: Event) => {
   }
 }
 
+const applyScannedBarcode = (scanned: ScannedBarcode, showToast: boolean = true) => {
+  const parsed = parseLotteryBarcode(scanned.rawValue, scanned.format)
+  state.barcode = parsed.barcode
+  state.barcodeFormat = parsed.barcodeFormat
+
+  const duplicate = lotteryStore.tickets.find(t => t.id !== state.id && t.barcode === parsed.barcode)
+  if (duplicate) {
+    toast.add({
+      title: 'Código ya registrado',
+      description: `Este código coincide con el boleto "${duplicate.title}".`,
+      color: 'warning'
+    })
+  }
+
+  if (parsed.game || parsed.numbers) {
+    state.ocrExtracted = true
+    state.verified = false
+  }
+  if (parsed.organization) state.organization = parsed.organization
+  if (parsed.game) state.game = parsed.game
+  if (parsed.gameName) state.gameName = parsed.gameName
+  if (parsed.title) state.title = parsed.title
+  if (parsed.drawDate) state.drawDate = parsed.drawDate
+  if (parsed.cost) {
+    state.cost = parsed.cost
+    costInput.value = parsed.cost.toFixed(2)
+  }
+  if (parsed.numbers) state.numbers = parsed.numbers
+  if (parsed.betsCount) state.betsCount = parsed.betsCount
+
+  if (showToast) {
+    toast.add({
+      title: 'Código escaneado',
+      description: parsed.summary,
+      color: 'success'
+    })
+  }
+}
+
+const onBarcodeDetected = (scanned: ScannedBarcode) => {
+  applyScannedBarcode(scanned, true)
+}
+
+const clearBarcode = () => {
+  state.barcode = undefined
+  state.barcodeFormat = undefined
+}
+
 const runOcrAnalysis = async (imageDataUrl: string) => {
   try {
     isRunningOcr.value = true
-    const ocrText = await recognizeImages([imageDataUrl])
+    const [ocrSettled, barcodeSettled] = await Promise.allSettled([
+      recognizeImages([imageDataUrl]),
+      detectBarcodesFromImage(imageDataUrl)
+    ])
+
+    if (barcodeSettled.status === 'fulfilled' && barcodeSettled.value.length > 0 && !state.barcode) {
+      applyScannedBarcode(barcodeSettled.value[0]!, false)
+    }
+
+    const ocrText = ocrSettled.status === 'fulfilled' ? ocrSettled.value : ''
     if (ocrText.trim()) {
       const parsed = parseLotteryTicketText(ocrText)
+      state.ocrExtracted = true
+      state.verified = false
       if (parsed.organization) state.organization = parsed.organization
       if (parsed.game) state.game = parsed.game
       if (parsed.gameName) state.gameName = parsed.gameName
@@ -211,13 +283,17 @@ const runOcrAnalysis = async (imageDataUrl: string) => {
       }
       if (parsed.numbers) state.numbers = parsed.numbers
       if (parsed.betsCount) state.betsCount = parsed.betsCount
-      state.ocrExtracted = true
-      state.verified = false
 
       toast.add({
         title: 'Boleto reconocido',
         description: `Detectado: ${parsed.gameName} (${parsed.cost}€). Revisa los datos antes de confirmar.`,
         color: 'info'
+      })
+    } else if (barcodeSettled.status === 'fulfilled' && barcodeSettled.value.length > 0) {
+      toast.add({
+        title: 'Código detectado en la imagen',
+        description: parseLotteryBarcode(barcodeSettled.value[0]!.rawValue, barcodeSettled.value[0]!.format).summary,
+        color: 'success'
       })
     }
   } catch (e) {
@@ -271,6 +347,8 @@ const handleSave = async () => {
     drawDate: state.drawDate,
     numbers: state.numbers.trim() || undefined,
     betsCount: state.betsCount || 1,
+    barcode: state.barcode?.trim() || undefined,
+    barcodeFormat: state.barcodeFormat?.trim() || undefined,
     cost: parsedCost,
     status: state.status,
     prize: state.status === 'won' ? parsedPrize : (state.status === 'refund' ? parsedCost : 0),
@@ -310,6 +388,12 @@ const handleSave = async () => {
       v-model:open="isCropperOpen"
       :src="rawImageSrc"
       @confirm="onCropConfirm"
+    />
+
+    <!-- Barcode / QR Scanner Modal -->
+    <TicketBarcodeScannerModal
+      v-model:open="isBarcodeScannerOpen"
+      @detected="onBarcodeDetected"
     />
 
     <Teleport to="body">
@@ -353,10 +437,10 @@ const handleSave = async () => {
               <!-- When photo is present: preview & actions -->
               <div v-if="state.ticketPhoto" class="flex items-center gap-4">
                 <div class="relative size-20 rounded-xl overflow-hidden border border-gray-200 dark:border-gray-700 shadow-xs shrink-0">
-                  <img :src="state.ticketPhoto" alt="Boleto" class="w-full h-full object-cover" />
+                  <img :src="state.ticketPhoto" alt="Boleto" class="w-full h-full object-cover">
                 </div>
                 <div class="space-y-1.5">
-                  <div class="flex items-center gap-2">
+                  <div class="flex flex-wrap items-center gap-2">
                     <UButton
                       size="xs"
                       color="primary"
@@ -365,6 +449,14 @@ const handleSave = async () => {
                       label="Re-escanear con OCR"
                       :loading="isRunningOcr"
                       @click="runOcrAnalysis(state.ticketPhoto!)"
+                    />
+                    <UButton
+                      size="xs"
+                      color="primary"
+                      variant="outline"
+                      icon="i-heroicons-qr-code"
+                      label="Escanear código"
+                      @click="isBarcodeScannerOpen = true"
                     />
                     <UButton
                       size="xs"
@@ -381,11 +473,11 @@ const handleSave = async () => {
                 </div>
               </div>
 
-              <!-- When no photo yet: Camera & Gallery buttons -->
-              <div v-else class="grid grid-cols-2 gap-3">
+              <!-- When no photo yet: Camera, Gallery & Barcode buttons -->
+              <div v-else class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <button
                   type="button"
-                  class="flex flex-col items-center justify-center p-4 rounded-xl border-2 border-dashed border-brand-300 dark:border-brand-800 bg-white dark:bg-gray-900 hover:bg-brand-50/50 dark:hover:bg-brand-950/40 transition-colors cursor-pointer group"
+                  class="flex flex-col items-center justify-center p-3.5 rounded-xl border-2 border-dashed border-brand-300 dark:border-brand-800 bg-white dark:bg-gray-900 hover:bg-brand-50/50 dark:hover:bg-brand-950/40 transition-colors cursor-pointer group"
                   @click="openCamera"
                 >
                   <UIcon name="i-heroicons-camera" class="size-6 text-brand-600 dark:text-brand-400 group-hover:scale-110 transition-transform mb-1" />
@@ -395,13 +487,48 @@ const handleSave = async () => {
 
                 <button
                   type="button"
-                  class="flex flex-col items-center justify-center p-4 rounded-xl border-2 border-dashed border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors cursor-pointer group"
+                  class="flex flex-col items-center justify-center p-3.5 rounded-xl border-2 border-dashed border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors cursor-pointer group"
                   @click="openGallery"
                 >
                   <UIcon name="i-heroicons-photo" class="size-6 text-gray-500 group-hover:scale-110 transition-transform mb-1" />
                   <span class="text-xs font-bold text-gray-800 dark:text-gray-200">Galería / Archivo</span>
                   <span class="text-[10px] text-gray-400">Seleccionar imagen</span>
                 </button>
+
+                <button
+                  type="button"
+                  class="flex flex-col items-center justify-center p-3.5 rounded-xl border-2 border-dashed border-emerald-300 dark:border-emerald-800 bg-white dark:bg-gray-900 hover:bg-emerald-50/50 dark:hover:bg-emerald-950/40 transition-colors cursor-pointer group"
+                  @click="isBarcodeScannerOpen = true"
+                >
+                  <UIcon name="i-heroicons-qr-code" class="size-6 text-emerald-600 dark:text-emerald-400 group-hover:scale-110 transition-transform mb-1" />
+                  <span class="text-xs font-bold text-gray-800 dark:text-gray-200">Código de Barras</span>
+                  <span class="text-[10px] text-gray-400">Barras o QR local</span>
+                </button>
+              </div>
+
+              <!-- Detected Barcode / QR Badge -->
+              <div
+                v-if="state.barcode"
+                class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-emerald-200 dark:border-emerald-800/60 text-xs"
+              >
+                <div class="flex items-center gap-2 min-w-0">
+                  <UIcon name="i-heroicons-qr-code" class="size-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <span class="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-200 font-bold text-[10px] shrink-0">
+                    {{ formatBarcodeTypeLabel(state.barcodeFormat) }}
+                  </span>
+                  <span class="font-mono text-gray-800 dark:text-gray-200 truncate">
+                    {{ state.barcode }}
+                  </span>
+                </div>
+                <UButton
+                  type="button"
+                  size="xs"
+                  color="neutral"
+                  variant="ghost"
+                  icon="i-heroicons-x-mark"
+                  title="Quitar código"
+                  @click="clearBarcode"
+                />
               </div>
             </div>
 
