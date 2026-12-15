@@ -337,21 +337,39 @@ const resetFilters = () => {
     <!-- 4. TICKETS GRID -->
     <div v-if="filteredTickets.length === 0" class="p-12 text-center rounded-3xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 space-y-3">
       <UIcon name="i-heroicons-ticket" class="size-12 text-gray-300 dark:text-gray-600 mx-auto" />
-      <h3 class="text-base font-bold text-gray-900 dark:text-white">
-        No hay boletos que coincidan con los filtros
-      </h3>
-      <p class="text-xs text-gray-500 dark:text-gray-400">
-        Prueba a cambiar el periodo temporal, la organización o el tipo de juego seleccionado.
-      </p>
-      <div class="pt-2">
-        <UButton
-          color="neutral"
-          variant="outline"
-          size="sm"
-          label="Restablecer filtros"
-          @click="resetFilters"
-        />
-      </div>
+      <template v-if="tickets.length === 0">
+        <h3 class="text-base font-bold text-gray-900 dark:text-white">
+          Aún no tienes boletos registrados
+        </h3>
+        <p class="text-xs text-gray-500 dark:text-gray-400 max-w-sm mx-auto">
+          Añade tu primer boleto de lotería para llevar el control de tus sorteos, gastos y premios.
+        </p>
+        <div class="pt-2">
+          <UButton
+            color="primary"
+            icon="i-heroicons-camera"
+            label="Añadir Boleto"
+            @click="handleOpenNewTicket"
+          />
+        </div>
+      </template>
+      <template v-else>
+        <h3 class="text-base font-bold text-gray-900 dark:text-white">
+          No hay boletos que coincidan con los filtros
+        </h3>
+        <p class="text-xs text-gray-500 dark:text-gray-400">
+          Prueba a cambiar el periodo temporal, la organización o el tipo de juego seleccionado.
+        </p>
+        <div class="pt-2">
+          <UButton
+            color="neutral"
+            variant="outline"
+            size="sm"
+            label="Restablecer filtros"
+            @click="resetFilters"
+          />
+        </div>
+      </template>
     </div>
 
     <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">

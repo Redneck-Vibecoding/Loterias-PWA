@@ -5,7 +5,11 @@ import {
   getSharedTombstones,
   setTickets
 } from '~/utils/appDatabase'
-import type { LotteryTicket } from '~/stores/lottery'
+import {
+  removeLegacySampleTickets,
+  type LotteryTicket
+} from '~/stores/lottery'
+import { deleteLotteryAttachments } from '~/utils/lotteryAttachments'
 import { normalizeGoogleDriveSyncSettings } from '~/stores/settings'
 
 export default defineNuxtPlugin(async () => {
@@ -24,11 +28,20 @@ export default defineNuxtPlugin(async () => {
     ])
 
     if (tickets && Array.isArray(tickets)) {
-      lotteryStore.tickets = tickets
-    } else {
-      // If first run and empty, optionally load sample data so app shows immediate value
-      if (lotteryStore.tickets.length === 0) {
-        await lotteryStore.loadSampleData()
+      const { tickets: cleanedTickets, removed } = removeLegacySampleTickets(tickets)
+      lotteryStore.tickets = cleanedTickets
+      if (removed.length > 0) {
+        const photoIds = removed
+          .map(ticket => ticket.ticketPhotoId)
+          .filter((id): id is string => Boolean(id))
+        if (photoIds.length > 0) {
+          await deleteLotteryAttachments(photoIds)
+        }
+        const sanitized = cleanedTickets.map((ticket) => {
+          const { ticketPhoto: _p, ...rest } = toRaw(ticket)
+          return rest as LotteryTicket
+        })
+        await setTickets(sanitized)
       }
     }
 

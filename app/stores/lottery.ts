@@ -60,6 +60,27 @@ export interface LotterySaveResult {
   attachmentRemoved: boolean
 }
 
+export const LEGACY_SAMPLE_TICKET_ID_RE = /^(?:sample-(?:[1-9]|1[0-4])|mock-ticket-[1-9])$/
+
+export const isLegacySampleTicketId = (id: string): boolean => LEGACY_SAMPLE_TICKET_ID_RE.test(id)
+
+export const removeLegacySampleTickets = (
+  tickets: LotteryTicket[]
+): { tickets: LotteryTicket[], removed: LotteryTicket[] } => {
+  const cleaned: LotteryTicket[] = []
+  const removed: LotteryTicket[] = []
+
+  for (const ticket of tickets) {
+    if (isLegacySampleTicketId(ticket.id)) {
+      removed.push(ticket)
+    } else {
+      cleaned.push(ticket)
+    }
+  }
+
+  return { tickets: cleaned, removed }
+}
+
 const stripPersistedTicketPhoto = (ticket: LotteryTicket): LotteryTicket => {
   const { ticketPhoto: _p, ...rest } = toRaw(ticket)
   return rest as LotteryTicket
@@ -240,7 +261,17 @@ export const useLotteryStore = defineStore('lottery', {
           persistGetSharedTombstones()
         ])
         if (stored && Array.isArray(stored)) {
-          this.tickets = stored
+          const { tickets: cleaned, removed } = removeLegacySampleTickets(stored)
+          this.tickets = cleaned
+          if (removed.length > 0) {
+            const photoIds = removed
+              .map(ticket => ticket.ticketPhotoId)
+              .filter((id): id is string => Boolean(id))
+            if (photoIds.length > 0) {
+              await deleteLotteryAttachments(photoIds)
+            }
+            await persistTicketsSnapshot(cleaned)
+          }
         }
         this.sharedTombstones = Array.isArray(tombstones) ? tombstones : []
       } catch (e) {
@@ -469,262 +500,6 @@ export const useLotteryStore = defineStore('lottery', {
         persistTicketsSnapshot([]),
         persistTombstonesSnapshot([])
       ])
-    },
-
-    /**
-     * Seeds realistic lottery tickets across ONLAE, ONCE and Otros,
-     * covering different weeks, wins, losses and pending draws for instant testing.
-     */
-    async loadSampleData(): Promise<void> {
-      const today = new Date()
-      const d = (daysAgo: number) => {
-        const date = new Date(today.getTime() - daysAgo * 86400000)
-        return date.toISOString().slice(0, 10)
-      }
-
-      const sampleTickets: LotteryTicket[] = [
-        {
-          id: 'sample-1',
-          title: 'Euromillones 2 apuestas Viernes',
-          organization: 'onlae',
-          game: 'euromillones',
-          gameName: 'Euromillones',
-          date: d(1),
-          drawDate: d(1),
-          numbers: '08 19 24 33 46 + 02 08 (El Millón: BCD89234)',
-          betsCount: 2,
-          cost: 5.00,
-          status: 'won',
-          prize: 48.50,
-          notes: 'Acertados 3 números + 1 estrella',
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString()
-        },
-        {
-          id: 'sample-2',
-          title: 'Bonoloto semanal 4 apuestas',
-          organization: 'onlae',
-          game: 'bonoloto',
-          gameName: 'Bonoloto',
-          date: d(3),
-          drawDate: d(3),
-          numbers: '03 14 22 29 35 41 (R: 7)',
-          betsCount: 4,
-          cost: 2.00,
-          status: 'refund',
-          prize: 2.00,
-          notes: 'Acertado el reintegro',
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString()
-        },
-        {
-          id: 'sample-3',
-          title: 'Cuponazo de la ONCE',
-          organization: 'once',
-          game: 'cuponazo',
-          gameName: 'Cuponazo',
-          date: d(7),
-          drawDate: d(7),
-          numbers: '84920 Serie 042',
-          betsCount: 1,
-          cost: 3.00,
-          status: 'won',
-          prize: 150.00,
-          notes: 'Premio a las cuatro últimas cifras',
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString()
-        },
-        {
-          id: 'sample-4',
-          title: 'La Primitiva + Joker',
-          organization: 'onlae',
-          game: 'primitiva',
-          gameName: 'La Primitiva',
-          date: d(10),
-          drawDate: d(10),
-          numbers: '05 12 18 27 34 45 (R: 3, Joker: 9283716)',
-          betsCount: 2,
-          cost: 3.00,
-          status: 'lost',
-          prize: 0,
-          notes: 'Sin premio en esta jornada',
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString()
-        },
-        {
-          id: 'sample-5',
-          title: 'Sueldazo Fin de Semana ONCE',
-          organization: 'once',
-          game: 'sueldazo',
-          gameName: 'Sueldazo',
-          date: d(14),
-          drawDate: d(14),
-          numbers: '32109 Serie 018',
-          betsCount: 1,
-          cost: 2.00,
-          status: 'lost',
-          prize: 0,
-          notes: 'No premiado',
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString()
-        },
-        {
-          id: 'sample-6',
-          title: 'Décimo Lotería Nacional Jueves',
-          organization: 'onlae',
-          game: 'nacional',
-          gameName: 'Lotería Nacional',
-          date: d(16),
-          drawDate: d(16),
-          numbers: '54201 Fracción 3 Serie 2',
-          betsCount: 1,
-          cost: 3.00,
-          status: 'won',
-          prize: 30.00,
-          notes: 'Centena premiada',
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString()
-        },
-        {
-          id: 'sample-7',
-          title: 'Cupón Diario ONCE',
-          organization: 'once',
-          game: 'cupon_diario',
-          gameName: 'Cupón Diario',
-          date: d(20),
-          drawDate: d(20),
-          numbers: '19472 Serie 005',
-          betsCount: 1,
-          cost: 2.00,
-          status: 'lost',
-          prize: 0,
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString()
-        },
-        {
-          id: 'sample-8',
-          title: 'Eurojackpot ONCE 2 columnas',
-          organization: 'once',
-          game: 'eurojackpot',
-          gameName: 'Eurojackpot',
-          date: d(22),
-          drawDate: d(22),
-          numbers: '11 17 28 35 44 + 03 09',
-          betsCount: 2,
-          cost: 4.00,
-          status: 'won',
-          prize: 16.40,
-          notes: '2 soles + 2 números',
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString()
-        },
-        {
-          id: 'sample-9',
-          title: 'La Grossa Cap d\'Any (Loto Catalunya)',
-          organization: 'otros',
-          game: 'loto_catalunya',
-          gameName: 'Loto Catalunya',
-          date: d(25),
-          drawDate: d(25),
-          numbers: '63821',
-          betsCount: 1,
-          cost: 5.00,
-          status: 'won',
-          prize: 20.00,
-          notes: 'Última cifra premiada',
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString()
-        },
-        {
-          id: 'sample-10',
-          title: 'Rifa Cesta de Navidad Asociación',
-          organization: 'otros',
-          game: 'rifas',
-          gameName: 'Rifas y Cestas',
-          date: d(28),
-          drawDate: d(28),
-          numbers: 'Tira de 5 números: 450 al 454',
-          betsCount: 5,
-          cost: 5.00,
-          status: 'lost',
-          prize: 0,
-          notes: 'Colaboración benéfica',
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString()
-        },
-        {
-          id: 'sample-11',
-          title: 'Peña Euromillones del trabajo',
-          organization: 'otros',
-          game: 'peñas',
-          gameName: 'Peñas / Amigos',
-          date: d(30),
-          drawDate: d(30),
-          numbers: '10 apuestas múltiples peña',
-          betsCount: 10,
-          cost: 10.00,
-          status: 'won',
-          prize: 35.80,
-          notes: 'Reparto de premio de peña',
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString()
-        },
-        {
-          id: 'sample-12',
-          title: 'Décimo Lotería de Navidad 2026',
-          organization: 'onlae',
-          game: 'navidad_nino',
-          gameName: 'Navidad / El Niño',
-          date: d(0),
-          drawDate: '2026-12-22',
-          numbers: '79241 Fracción 7 Serie 124',
-          betsCount: 1,
-          cost: 20.00,
-          status: 'pending',
-          prize: 0,
-          notes: 'Comprado en Doña Manolita para el sorteo del 22 de diciembre',
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString()
-        },
-        {
-          id: 'sample-13',
-          title: 'La Primitiva de este fin de semana',
-          organization: 'onlae',
-          game: 'primitiva',
-          gameName: 'La Primitiva',
-          date: d(0),
-          drawDate: d(-1),
-          numbers: '07 16 25 31 40 48 (R: 4)',
-          betsCount: 2,
-          cost: 2.00,
-          status: 'pending',
-          prize: 0,
-          notes: 'Pendiente de celebrar el sorteo',
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString()
-        },
-        {
-          id: 'sample-14',
-          title: 'Décimo Lotería Nacional Sábado',
-          organization: 'onlae',
-          game: 'nacional',
-          gameName: 'Lotería Nacional',
-          date: d(2),
-          drawDate: d(1),
-          numbers: '04215 Fracción 3 Serie 12',
-          betsCount: 1,
-          cost: 6.00,
-          status: 'pending',
-          prize: 0,
-          verified: true,
-          notes: 'Listo para comprobar en Sorteos',
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString()
-        }
-      ]
-
-      this.tickets = sampleTickets
-      await persistTicketsSnapshot(this.tickets)
     }
   }
 })

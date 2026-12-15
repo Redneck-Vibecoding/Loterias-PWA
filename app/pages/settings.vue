@@ -46,18 +46,6 @@ const handleSavePreferences = async () => {
   })
 }
 
-const handleLoadSampleData = async () => {
-  if (confirm('¿Cargar boletos de prueba? Se añadirán ejemplos realistas de Euromillones, Bonoloto, Cuponazo, Lotería de Navidad, etc.')) {
-    await lotteryStore.loadSampleData()
-    await loadStorageStats()
-    toast.add({
-      title: 'Datos cargados',
-      description: 'Se han cargado boletos de prueba para análisis y filtros',
-      color: 'success'
-    })
-  }
-}
-
 const handleClearAll = async () => {
   if (confirm('¿Estás seguro de que deseas eliminar TODOS los boletos y fotos? Esta acción no se puede deshacer.')) {
     await lotteryStore.clearAll()
@@ -299,27 +287,19 @@ const handleShareApp = async () => {
     <!-- 1B. SHARED TICKETS SYNC (GOOGLE DRIVE) -->
     <GoogleDriveSyncCard />
 
-    <!-- 2. DATA MANAGEMENT (SEED & CLEAR) -->
+    <!-- 2. DATA MANAGEMENT (MAINTENANCE) -->
     <div class="rounded-3xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-5 sm:p-6 shadow-xs space-y-4">
       <div class="flex items-center gap-3">
         <div class="size-9 rounded-xl bg-amber-50 dark:bg-amber-950 flex items-center justify-center text-amber-600">
           <UIcon name="i-heroicons-circle-stack" class="size-5" />
         </div>
         <div>
-          <h2 class="text-base font-bold text-gray-900 dark:text-white">Datos de Prueba y Mantenimiento</h2>
-          <p class="text-xs text-gray-500 dark:text-gray-400">Poblar o restablecer los datos de la aplicación</p>
+          <h2 class="text-base font-bold text-gray-900 dark:text-white">Mantenimiento de Datos</h2>
+          <p class="text-xs text-gray-500 dark:text-gray-400">Restablecer los boletos almacenados en este dispositivo</p>
         </div>
       </div>
 
       <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-2">
-        <UButton
-          color="primary"
-          variant="subtle"
-          icon="i-heroicons-sparkles"
-          label="Cargar Boletos de Prueba (Seed)"
-          @click="handleLoadSampleData"
-        />
-
         <UButton
           color="error"
           variant="outline"

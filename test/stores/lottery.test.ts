@@ -1,10 +1,63 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
-import { useLotteryStore, type LotteryTicket } from '~/stores/lottery'
+import {
+  removeLegacySampleTickets,
+  useLotteryStore,
+  type LotteryTicket
+} from '~/stores/lottery'
+
+const buildTicket = (overrides: Partial<LotteryTicket> = {}): LotteryTicket => ({
+  id: 'ticket-1',
+  title: 'Bonoloto',
+  organization: 'onlae',
+  game: 'bonoloto',
+  gameName: 'Bonoloto',
+  date: '2026-11-20',
+  cost: 1.00,
+  prize: 0,
+  status: 'pending',
+  createdAt: '2026-11-20T10:00:00Z',
+  updatedAt: '2026-11-20T10:00:00Z',
+  ...overrides
+})
 
 describe('useLotteryStore', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+  })
+
+  it('starts with an empty tickets list and no loadSampleData action', () => {
+    const store = useLotteryStore()
+
+    expect(store.tickets).toEqual([])
+    expect('loadSampleData' in store).toBe(false)
+  })
+
+  it('removes only legacy sample-1..14 and mock-ticket-1..9 IDs while preserving real tickets', () => {
+    const sample1 = buildTicket({ id: 'sample-1', title: 'Sample 1' })
+    const sample14 = buildTicket({ id: 'sample-14', title: 'Sample 14' })
+    const mock1 = buildTicket({ id: 'mock-ticket-1', title: 'Mock 1' })
+    const mock9 = buildTicket({ id: 'mock-ticket-9', title: 'Mock 9' })
+    const realUuid = buildTicket({ id: '550e8400-e29b-41d4-a716-446655440000', title: 'Real UUID' })
+    const sample15 = buildTicket({ id: 'sample-15', title: 'Non-legacy sample-15' })
+    const customId = buildTicket({ id: 'my-ticket-1', title: 'Custom Ticket' })
+
+    const result = removeLegacySampleTickets([
+      sample1,
+      realUuid,
+      sample14,
+      mock1,
+      sample15,
+      mock9,
+      customId
+    ])
+
+    expect(result.removed.map(t => t.id)).toEqual(['sample-1', 'sample-14', 'mock-ticket-1', 'mock-ticket-9'])
+    expect(result.tickets.map(t => t.id)).toEqual([
+      '550e8400-e29b-41d4-a716-446655440000',
+      'sample-15',
+      'my-ticket-1'
+    ])
   })
 
   it('calculates total cost, total prizes, and net balance correctly', () => {

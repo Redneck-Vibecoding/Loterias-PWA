@@ -329,13 +329,6 @@ const handleToggleCollected = async (ticketId: string, collected: boolean) => {
             label="Añadir Boleto con Foto"
             @click="handleOpenNewTicket"
           />
-          <UButton
-            color="neutral"
-            variant="ghost"
-            icon="i-heroicons-sparkles"
-            label="Cargar Boletos de Prueba"
-            @click="lotteryStore.loadSampleData"
-          />
         </div>
       </div>
 
