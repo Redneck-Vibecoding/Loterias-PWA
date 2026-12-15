@@ -1,3 +1,10 @@
+# [1.5.0](https://github.com/Redneck-Vibecoding/Loterias-PWA/compare/v1.4.0...v1.5.0) (2026-12-15)
+
+
+### Features
+
+* **sorteos:** add public Spanish cloud fallback for results fetcher and mobile auto-sync ([05970af](https://github.com/Redneck-Vibecoding/Loterias-PWA/commit/05970afa1726399485fe7c0653a2c8f5c33bf52f))
+
 # [1.4.0](https://github.com/Redneck-Vibecoding/Loterias-PWA/compare/v1.3.2...v1.4.0) (2026-12-09)
 
 
