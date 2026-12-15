@@ -1,0 +1,1026 @@
+<script setup lang="ts">
+import { useSharedDriveSync } from '~/composables/useSharedDriveSync'
+import { DEFAULT_GITHUB_PAGES_URL, getAppShareUrl, shareApp } from '~/utils/shareApp'
+
+const route = useRoute()
+const runtimeConfig = useRuntimeConfig()
+const toast = useToast()
+
+const {
+  isAuthorizing,
+  isSyncing,
+  isDiscovering,
+  isInviting,
+  needsReconnect,
+  hasPendingLocalChanges,
+  lastError,
+  lastSummary,
+  discoveredFiles,
+  collaborators,
+  isConnected,
+  syncSettings,
+  builtInClientId,
+  isConfigured,
+  isLinked,
+  sharedTicketCount,
+  driveFileWebUrl,
+  restoreSession,
+  saveClientId,
+  setIncludePhotos,
+  connectGoogle,
+  disconnectGoogle,
+  createAndLinkSharedFile,
+  discoverSharedFiles,
+  linkSharedFile,
+  unlinkSharedFile,
+  refreshCollaborators,
+  inviteCollaborator,
+  syncNow,
+  getInviteUrl,
+  applyInviteFromQuery
+} = useSharedDriveSync()
+
+// Local UI form and interaction state
+const clientIdInput = ref('')
+const showCustomClientId = ref(false)
+const manualFileInput = ref('')
+const inviteEmailInput = ref('')
+const isCreatingFile = ref(false)
+const linkingFileId = ref<string | null>(null)
+const isLinkingManual = ref(false)
+const isSharingInvite = ref(false)
+const isRefreshingCollaborators = ref(false)
+const hasDiscoveredOnce = ref(false)
+const inviteBannerVisible = ref(false)
+
+watch(
+  () => syncSettings.value.clientId,
+  (nextClientId) => {
+    clientIdInput.value = nextClientId || ''
+  },
+  { immediate: true }
+)
+
+const connectionBadge = computed(() => {
+  if (isConnected.value) {
+    return { label: 'Conectado', color: 'success' as const }
+  }
+  if (needsReconnect.value) {
+    return { label: 'Sesión caducada', color: 'warning' as const }
+  }
+  return { label: 'Sin conectar', color: 'neutral' as const }
+})
+
+const sharedCountLabel = computed(() => {
+  const count = sharedTicketCount.value
+  return count === 1 ? '1 boleto compartido' : `${count} boletos compartidos`
+})
+
+const shortFileId = computed(() => {
+  const id = syncSettings.value.fileId
+  if (!id) return ''
+  if (id.length <= 18) return id
+  return `${id.slice(0, 8)}…${id.slice(-6)}`
+})
+
+const formatSyncTimestamp = (iso?: string): string => {
+  if (!iso) return 'Nunca'
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return 'Nunca'
+  return new Intl.DateTimeFormat('es-ES', {
+    dateStyle: 'short',
+    timeStyle: 'short'
+  }).format(date)
+}
+
+const formatCollaboratorRole = (role: string): string => {
+  switch (role) {
+    case 'owner':
+      return 'Propietario'
+    case 'writer':
+      return 'Editor'
+    case 'commenter':
+      return 'Comentarista'
+    case 'reader':
+      return 'Lector'
+    default:
+      return role
+  }
+}
+
+const formatSyncSummaryDescription = (summary: {
+  pulledCount: number
+  pushedCount: number
+  deletedLocalCount: number
+  deletedRemoteCount: number
+  skippedLargePhotos: number
+}): { title: string, description: string } => {
+  const parts: string[] = []
+  if (summary.pulledCount > 0) parts.push(`+${summary.pulledCount} recibidos`)
+  if (summary.pushedCount > 0) parts.push(`↑${summary.pushedCount} enviados`)
+  if (summary.deletedLocalCount > 0) parts.push(`${summary.deletedLocalCount} eliminados aquí`)
+  if (summary.deletedRemoteCount > 0) parts.push(`${summary.deletedRemoteCount} eliminados en Drive`)
+  if (summary.skippedLargePhotos > 0) parts.push(`${summary.skippedLargePhotos} foto(s) omitidas (> 500 KB)`)
+
+  if (parts.length === 0) {
+    return {
+      title: 'Todo al día',
+      description: 'No había cambios nuevos en los boletos compartidos.'
+    }
+  }
+
+  return {
+    title: 'Sincronización completada',
+    description: parts.join(' · ')
+  }
+}
+
+onMounted(async () => {
+  restoreSession()
+
+  const inviteResult = await applyInviteFromQuery(route.query as Record<string, unknown>)
+  if (inviteResult.applied) {
+    inviteBannerVisible.value = true
+    clientIdInput.value = syncSettings.value.clientId || ''
+    await navigateTo('/settings', { replace: true })
+
+    toast.add({
+      title: 'Invitación de grupo aplicada',
+      description: isConnected.value
+        ? 'Archivo vinculado. Pulsa «Sincronizar ahora» para descargar los boletos compartidos.'
+        : 'Pulsa «Conectar con Google» para completar la vinculación del archivo compartido.',
+      color: 'info',
+      icon: 'i-heroicons-user-group'
+    })
+  }
+
+  if (isConnected.value && isLinked.value) {
+    void refreshCollaborators()
+  }
+})
+
+const handleSaveClientId = async () => {
+  const trimmed = clientIdInput.value.trim()
+  await saveClientId(trimmed)
+  toast.add({
+    title: trimmed ? 'Client ID guardado' : 'Client ID borrado',
+    description: trimmed
+      ? 'Ya puedes conectar tu cuenta de Google para sincronizar boletos compartidos.'
+      : 'Se usará la configuración predeterminada de la aplicación.',
+    color: 'success',
+    icon: 'i-heroicons-check-circle'
+  })
+}
+
+const handleClearCustomClientId = async () => {
+  clientIdInput.value = ''
+  await saveClientId('')
+  showCustomClientId.value = false
+  toast.add({
+    title: 'Client ID restablecido',
+    description: 'Se vuelve a usar el OAuth configurado en la aplicación.',
+    color: 'info'
+  })
+}
+
+const handleSyncNow = async (interactiveAuth = true) => {
+  const summary = await syncNow({ interactiveAuth })
+  if (!summary) {
+    toast.add({
+      title: 'Error al sincronizar',
+      description: lastError.value || 'No se pudo sincronizar con Google Drive.',
+      color: 'error',
+      icon: 'i-heroicons-exclamation-triangle'
+    })
+    return
+  }
+
+  inviteBannerVisible.value = false
+  const formatted = formatSyncSummaryDescription(summary)
+  toast.add({
+    title: formatted.title,
+    description: formatted.description,
+    color: 'success',
+    icon: 'i-heroicons-check-circle'
+  })
+
+  if (isConnected.value && collaborators.value.length === 0) {
+    void refreshCollaborators()
+  }
+}
+
+const handleConnectGoogle = async () => {
+  const connected = await connectGoogle()
+  if (!connected) {
+    if (lastError.value) {
+      toast.add({
+        title: 'No se pudo conectar',
+        description: lastError.value,
+        color: 'error',
+        icon: 'i-heroicons-exclamation-triangle'
+      })
+    }
+    return
+  }
+
+  toast.add({
+    title: 'Conectado con Google',
+    description: syncSettings.value.userEmail || 'Sesión iniciada correctamente.',
+    color: 'success',
+    icon: 'i-heroicons-check-circle'
+  })
+
+  if (isLinked.value) {
+    void refreshCollaborators()
+    if (inviteBannerVisible.value || !syncSettings.value.lastSyncedAt) {
+      await handleSyncNow(false)
+    }
+  }
+}
+
+const handleDisconnectGoogle = async () => {
+  await disconnectGoogle()
+  toast.add({
+    title: 'Sesión cerrada',
+    description: 'Se ha desconectado tu cuenta de Google en este dispositivo.',
+    color: 'info'
+  })
+}
+
+const handleCreateSharedFile = async () => {
+  if (isCreatingFile.value) return
+  isCreatingFile.value = true
+  try {
+    const metadata = await createAndLinkSharedFile('lotocontrol-compartidos.json')
+    if (!metadata) {
+      toast.add({
+        title: 'No se pudo crear el archivo',
+        description: lastError.value || 'Error al crear el archivo en Google Drive.',
+        color: 'error',
+        icon: 'i-heroicons-exclamation-triangle'
+      })
+      return
+    }
+
+    void refreshCollaborators()
+    toast.add({
+      title: 'Archivo compartido creado',
+      description: `Se ha creado y vinculado «${metadata.name}» en tu Google Drive.`,
+      color: 'success',
+      icon: 'i-heroicons-check-circle'
+    })
+  } finally {
+    isCreatingFile.value = false
+  }
+}
+
+const handleDiscoverFiles = async () => {
+  hasDiscoveredOnce.value = true
+  const files = await discoverSharedFiles()
+  if (lastError.value) {
+    toast.add({
+      title: 'Error al buscar archivos',
+      description: lastError.value,
+      color: 'error',
+      icon: 'i-heroicons-exclamation-triangle'
+    })
+    return
+  }
+
+  if (files.length === 0) {
+    toast.add({
+      title: 'Sin archivos encontrados',
+      description: 'No se encontraron archivos compartidos de LotoControl en tu Google Drive.',
+      color: 'neutral'
+    })
+  }
+}
+
+const handleLinkDiscoveredFile = async (fileId: string) => {
+  linkingFileId.value = fileId
+  try {
+    const linked = await linkSharedFile(fileId)
+    if (!linked) {
+      toast.add({
+        title: 'No se pudo vincular',
+        description: lastError.value || 'Comprueba que tienes acceso al archivo en Google Drive.',
+        color: 'error',
+        icon: 'i-heroicons-exclamation-triangle'
+      })
+      return
+    }
+
+    const syncSummary = lastSummary.value
+    const formatted = syncSummary ? formatSyncSummaryDescription(syncSummary) : null
+    toast.add({
+      title: 'Archivo vinculado',
+      description: formatted ? formatted.description : 'Archivo compartido vinculado correctamente.',
+      color: 'success',
+      icon: 'i-heroicons-check-circle'
+    })
+
+    void refreshCollaborators()
+  } finally {
+    linkingFileId.value = null
+  }
+}
+
+const handleLinkManualFile = async () => {
+  const input = manualFileInput.value.trim()
+  if (!input || isLinkingManual.value) return
+
+  isLinkingManual.value = true
+  try {
+    const linked = await linkSharedFile(input)
+    if (!linked) {
+      toast.add({
+        title: 'No se pudo vincular',
+        description: lastError.value || 'El enlace o ID no es válido o no tienes permisos sobre el archivo.',
+        color: 'error',
+        icon: 'i-heroicons-exclamation-triangle'
+      })
+      return
+    }
+
+    manualFileInput.value = ''
+    const syncSummary = lastSummary.value
+    const formatted = syncSummary ? formatSyncSummaryDescription(syncSummary) : null
+    toast.add({
+      title: 'Archivo vinculado',
+      description: formatted ? formatted.description : 'Archivo compartido vinculado correctamente.',
+      color: 'success',
+      icon: 'i-heroicons-check-circle'
+    })
+
+    void refreshCollaborators()
+  } finally {
+    isLinkingManual.value = false
+  }
+}
+
+const handleShareInviteLink = async () => {
+  if (isSharingInvite.value) return
+  isSharingInvite.value = true
+  try {
+    const baseURL = (runtimeConfig.app?.baseURL as string) || '/'
+    const appBaseUrl = getAppShareUrl(baseURL, DEFAULT_GITHUB_PAGES_URL)
+    const inviteUrl = getInviteUrl(appBaseUrl)
+
+    if (!inviteUrl) {
+      toast.add({
+        title: 'Enlace no disponible',
+        description: 'Vincula primero un archivo compartido de Google Drive.',
+        color: 'warning'
+      })
+      return
+    }
+
+    const outcome = await shareApp({
+      title: 'Boletos compartidos · LotoControl',
+      text: 'Únete a nuestro grupo de boletos compartidos en LotoControl',
+      url: inviteUrl
+    })
+
+    if (outcome === 'shared') {
+      toast.add({
+        title: 'Enlace de invitación compartido',
+        color: 'success',
+        icon: 'i-heroicons-check-circle'
+      })
+    } else if (outcome === 'copied') {
+      toast.add({
+        title: 'Enlace copiado al portapapeles',
+        description: 'Envíaselo a los demás miembros del grupo tras invitar su Gmail.',
+        color: 'success',
+        icon: 'i-heroicons-check-circle'
+      })
+    } else if (outcome === 'failed') {
+      toast.add({
+        title: 'Enlace de invitación',
+        description: inviteUrl,
+        color: 'neutral'
+      })
+    }
+  } finally {
+    isSharingInvite.value = false
+  }
+}
+
+const handleInviteCollaborator = async () => {
+  const email = inviteEmailInput.value.trim()
+  if (!email || !email.includes('@')) {
+    toast.add({
+      title: 'Correo no válido',
+      description: 'Introduce una dirección de Gmail válida para enviar la invitación.',
+      color: 'warning'
+    })
+    return
+  }
+
+  const invited = await inviteCollaborator(email)
+  if (!invited) {
+    toast.add({
+      title: 'Error al invitar',
+      description: lastError.value || 'No se pudo compartir el archivo con ese correo.',
+      color: 'error',
+      icon: 'i-heroicons-exclamation-triangle'
+    })
+    return
+  }
+
+  inviteEmailInput.value = ''
+  toast.add({
+    title: 'Colaborador invitado',
+    description: `${email} ya tiene permiso de Editor sobre el archivo compartido.`,
+    color: 'success',
+    icon: 'i-heroicons-check-circle'
+  })
+}
+
+const handleRefreshCollaborators = async () => {
+  if (isRefreshingCollaborators.value) return
+  isRefreshingCollaborators.value = true
+  try {
+    await refreshCollaborators()
+  } finally {
+    isRefreshingCollaborators.value = false
+  }
+}
+
+const handleToggleIncludePhotos = async () => {
+  await setIncludePhotos(!syncSettings.value.includePhotos)
+}
+
+const handleUnlinkFile = async () => {
+  if (!confirm('¿Desvincular este archivo compartido de Google Drive? Tus boletos locales NO se eliminarán de este dispositivo.')) {
+    return
+  }
+
+  await unlinkSharedFile()
+  inviteBannerVisible.value = false
+  toast.add({
+    title: 'Archivo desvinculado',
+    description: 'Tus boletos locales se mantienen intactos en este dispositivo.',
+    color: 'info'
+  })
+}
+</script>
+
+<template>
+  <div class="rounded-3xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-5 sm:p-6 shadow-xs space-y-5">
+    <!-- Card Header -->
+    <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+      <div class="flex items-start gap-3">
+        <div class="relative size-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-100 dark:border-indigo-900/60 flex items-center justify-center shrink-0">
+          <UIcon name="i-logos-google-icon" class="size-5" />
+          <span class="absolute -bottom-1 -right-1 size-4 rounded-full bg-indigo-600 text-white flex items-center justify-center ring-2 ring-white dark:ring-gray-900">
+            <UIcon name="i-heroicons-user-group" class="size-2.5" />
+          </span>
+        </div>
+
+        <div class="min-w-0">
+          <h2 class="text-base font-bold text-gray-900 dark:text-white leading-tight">
+            Sincronización Compartida (Google Drive)
+          </h2>
+          <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5 leading-relaxed">
+            Comparte boletos de peñas, familia o amigos entre 2 o más usuarios. Los boletos no marcados como compartidos permanecen siempre privados en este dispositivo.
+          </p>
+        </div>
+      </div>
+
+      <!-- Status & Shared Count Badges -->
+      <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+        <UBadge
+          :label="connectionBadge.label"
+          :color="connectionBadge.color"
+          variant="soft"
+          size="sm"
+          class="font-semibold"
+        />
+        <UBadge
+          :label="sharedCountLabel"
+          color="primary"
+          variant="subtle"
+          size="sm"
+          icon="i-heroicons-user-group"
+          class="font-semibold"
+        />
+        <UBadge
+          v-if="isLinked && hasPendingLocalChanges"
+          label="Cambios pendientes"
+          color="warning"
+          variant="outline"
+          size="sm"
+          class="font-semibold"
+        />
+      </div>
+    </div>
+
+    <!-- Invite Welcome Banner -->
+    <UAlert
+      v-if="inviteBannerVisible"
+      color="info"
+      variant="soft"
+      icon="i-heroicons-user-group"
+      title="Enlace de invitación detectado"
+      :description="isConnected
+        ? 'Se ha preconfigurado el archivo compartido del grupo. Pulsa «Sincronizar ahora» para descargar los boletos compartidos.'
+        : 'Se ha preconfigurado el archivo compartido del grupo. Pulsa «Conectar con Google» para completar la vinculación y descargar los boletos compartidos.'"
+    />
+
+    <!-- Global Error Alert (when not linked yet or general auth error) -->
+    <UAlert
+      v-if="lastError && !isLinked"
+      color="error"
+      variant="soft"
+      icon="i-heroicons-exclamation-triangle"
+      title="Aviso de Google Drive"
+      :description="lastError"
+    />
+
+    <!-- 1. GOOGLE OAUTH CLIENT ID CONFIG -->
+    <div class="p-4 rounded-2xl bg-gray-50 dark:bg-gray-800/40 border border-gray-200 dark:border-gray-800 space-y-3">
+      <!-- Built-in Client ID present -->
+      <template v-if="builtInClientId">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+            <UIcon name="i-heroicons-shield-check" class="size-4 shrink-0" />
+            <span>OAuth configurado en la aplicación</span>
+          </div>
+
+          <button
+            type="button"
+            class="text-[11px] font-semibold text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 inline-flex items-center gap-1 cursor-pointer"
+            @click="showCustomClientId = !showCustomClientId"
+          >
+            <span>Usar Client ID propio (avanzado)</span>
+            <UIcon
+              :name="showCustomClientId ? 'i-heroicons-chevron-up' : 'i-heroicons-chevron-down'"
+              class="size-3.5"
+            />
+          </button>
+        </div>
+
+        <div v-if="showCustomClientId" class="pt-2 border-t border-gray-200 dark:border-gray-700 space-y-2">
+          <label class="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase tracking-wide">
+            Google OAuth Web Client ID personalizado
+          </label>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input
+              v-model="clientIdInput"
+              type="text"
+              placeholder="1234567890-xxxx.apps.googleusercontent.com"
+              class="flex-1 px-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-xs font-mono text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
+            >
+            <div class="flex items-center gap-2 shrink-0">
+              <UButton
+                color="primary"
+                variant="subtle"
+                size="sm"
+                icon="i-heroicons-check"
+                label="Guardar Client ID"
+                @click="handleSaveClientId"
+              />
+              <UButton
+                v-if="syncSettings.clientId"
+                color="neutral"
+                variant="ghost"
+                size="sm"
+                label="Usar el de la app"
+                @click="handleClearCustomClientId"
+              />
+            </div>
+          </div>
+        </div>
+      </template>
+
+      <!-- No Built-in Client ID: manual config input -->
+      <template v-else>
+        <div class="space-y-1.5">
+          <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wide">
+            Google OAuth Web Client ID
+          </label>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input
+              v-model="clientIdInput"
+              type="text"
+              placeholder="1234567890-xxxx.apps.googleusercontent.com"
+              class="flex-1 px-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-xs font-mono text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
+            >
+            <UButton
+              color="primary"
+              size="sm"
+              icon="i-heroicons-check"
+              label="Guardar Client ID"
+              class="shrink-0"
+              @click="handleSaveClientId"
+            />
+          </div>
+          <p class="text-[11px] text-gray-500 dark:text-gray-400">
+            Solo hace falta configurarlo una vez. También puedes definirlo en la variable <code class="font-mono text-[10px]">NUXT_PUBLIC_GOOGLE_CLIENT_ID</code>.
+          </p>
+        </div>
+      </template>
+
+      <!-- Collapsible 4-Step Google Cloud Setup Guide -->
+      <details class="group pt-1 border-t border-gray-200/80 dark:border-gray-700/80">
+        <summary class="list-none flex items-center justify-between gap-2 text-xs font-bold text-brand-700 dark:text-brand-300 cursor-pointer py-1 select-none">
+          <span class="inline-flex items-center gap-1.5">
+            <UIcon name="i-heroicons-information-circle" class="size-4 shrink-0" />
+            Guía rápida de configuración en Google Cloud (4 pasos)
+          </span>
+          <UIcon name="i-heroicons-chevron-down" class="size-4 shrink-0 transition-transform group-open:rotate-180" />
+        </summary>
+
+        <ol class="mt-2.5 space-y-2 text-xs text-gray-600 dark:text-gray-300 list-decimal list-inside leading-relaxed">
+          <li>
+            Crea un proyecto gratuito en <strong>Google Cloud Console</strong> y activa la <strong>Google Drive API</strong>.
+          </li>
+          <li>
+            En <em>Pantalla de consentimiento OAuth</em>, déjala en modo <strong>Pruebas (Testing)</strong> y añade los correos Gmail de los usuarios del grupo en <strong>Usuarios de prueba</strong> (hasta 100 cuentas, sin necesidad de verificación de Google).
+          </li>
+          <li>
+            En <em>Credenciales</em>, crea un <strong>ID de cliente de OAuth 2.0 (Aplicación web)</strong> y añade como <em>Origen de JavaScript autorizado</em>:
+            <code class="px-1.5 py-0.5 rounded bg-gray-200/70 dark:bg-gray-800 font-mono text-[11px]">https://redneck-vibecoding.github.io</code>
+            (y <code class="px-1.5 py-0.5 rounded bg-gray-200/70 dark:bg-gray-800 font-mono text-[11px]">http://localhost:3000</code> si pruebas en local).
+          </li>
+          <li>
+            Pega el <strong>Client ID</strong> arriba (o configúralo en la variable <code class="px-1.5 py-0.5 rounded bg-gray-200/70 dark:bg-gray-800 font-mono text-[11px]">NUXT_PUBLIC_GOOGLE_CLIENT_ID</code> del repositorio).
+          </li>
+        </ol>
+      </details>
+    </div>
+
+    <!-- 2. GOOGLE SESSION CONTROLS -->
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900/60">
+      <template v-if="!isConnected">
+        <div class="space-y-0.5">
+          <p class="text-xs font-bold text-gray-800 dark:text-gray-200">
+            {{ needsReconnect ? 'Tu sesión de Google ha caducado' : 'Conecta tu cuenta de Google' }}
+          </p>
+          <p class="text-[11px] text-gray-500 dark:text-gray-400">
+            {{ isConfigured
+              ? 'Autoriza el acceso a Google Drive para crear, vincular o sincronizar el archivo compartido.'
+              : 'Guarda primero un Client ID de Google OAuth arriba para habilitar el inicio de sesión.' }}
+          </p>
+        </div>
+
+        <UButton
+          color="primary"
+          size="md"
+          icon="i-logos-google-icon"
+          label="Conectar con Google"
+          :disabled="!isConfigured"
+          :loading="isAuthorizing"
+          class="font-bold shrink-0"
+          @click="handleConnectGoogle"
+        />
+      </template>
+
+      <template v-else>
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span class="size-2.5 rounded-full bg-emerald-500 shrink-0" />
+          <div class="min-w-0">
+            <p class="text-xs font-bold text-gray-900 dark:text-white truncate">
+              {{ syncSettings.userName || 'Cuenta de Google conectada' }}
+            </p>
+            <p v-if="syncSettings.userEmail" class="text-[11px] text-gray-500 dark:text-gray-400 truncate">
+              {{ syncSettings.userEmail }}
+            </p>
+          </div>
+        </div>
+
+        <UButton
+          color="neutral"
+          variant="outline"
+          size="sm"
+          icon="i-heroicons-arrow-right-on-rectangle"
+          label="Cerrar sesión"
+          class="shrink-0"
+          @click="handleDisconnectGoogle"
+        />
+      </template>
+    </div>
+
+    <!-- 3. FILE LINKING (CONNECTED & NOT LINKED YET) -->
+    <div
+      v-if="isConnected && !isLinked"
+      class="p-4 rounded-2xl bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-200/80 dark:border-indigo-900/60 space-y-4"
+    >
+      <div>
+        <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-900 dark:text-indigo-200">
+          Vincular archivo compartido del grupo
+        </h3>
+        <p class="text-xs text-gray-600 dark:text-gray-300 mt-0.5">
+          Crea un archivo nuevo en tu Drive si inicias el grupo, o busca uno que hayan compartido contigo.
+        </p>
+      </div>
+
+      <!-- Primary Linking Actions -->
+      <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+        <UButton
+          color="primary"
+          size="sm"
+          icon="i-heroicons-document-plus"
+          label="Crear archivo compartido en mi Drive"
+          :loading="isCreatingFile"
+          @click="handleCreateSharedFile"
+        />
+
+        <UButton
+          color="neutral"
+          variant="outline"
+          size="sm"
+          icon="i-heroicons-magnifying-glass"
+          label="Buscar archivos compartidos conmigo"
+          :loading="isDiscovering"
+          @click="handleDiscoverFiles"
+        />
+      </div>
+
+      <!-- Discovered Shared Files List -->
+      <div v-if="discoveredFiles.length > 0" class="space-y-2">
+        <p class="text-[11px] font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+          Archivos encontrados en Google Drive ({{ discoveredFiles.length }})
+        </p>
+
+        <div class="space-y-2">
+          <div
+            v-for="file in discoveredFiles"
+            :key="file.id"
+            class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800"
+          >
+            <div class="min-w-0 space-y-0.5">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-xs font-bold text-gray-900 dark:text-white truncate">
+                  {{ file.name }}
+                </span>
+                <UBadge
+                  :label="file.canEdit ? 'Editor' : 'Solo lectura'"
+                  :color="file.canEdit ? 'success' : 'warning'"
+                  variant="soft"
+                  size="xs"
+                />
+              </div>
+              <p class="text-[11px] text-gray-500 dark:text-gray-400 truncate">
+                <span v-if="file.ownerEmail || file.ownerName">
+                  Propietario: {{ file.ownerEmail || file.ownerName }}
+                </span>
+                <span v-if="file.modifiedTime">
+                  <template v-if="file.ownerEmail || file.ownerName"> · </template>
+                  Modificado: {{ formatSyncTimestamp(file.modifiedTime) }}
+                </span>
+              </p>
+            </div>
+
+            <UButton
+              color="primary"
+              variant="subtle"
+              size="xs"
+              icon="i-heroicons-link"
+              label="Vincular"
+              :loading="linkingFileId === file.id"
+              class="shrink-0"
+              @click="handleLinkDiscoveredFile(file.id)"
+            />
+          </div>
+        </div>
+      </div>
+
+      <p
+        v-else-if="hasDiscoveredOnce && !isDiscovering"
+        class="text-xs text-gray-500 dark:text-gray-400 italic"
+      >
+        No se encontraron archivos compartidos. Pide al propietario que te invite como Editor o pega abajo el enlace del archivo.
+      </p>
+
+      <!-- Manual File Link / ID Input -->
+      <div class="pt-2 border-t border-indigo-200/70 dark:border-indigo-900/50 space-y-1.5">
+        <label class="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase tracking-wide">
+          Enlace o ID de archivo de Google Drive
+        </label>
+        <div class="flex flex-col sm:flex-row gap-2">
+          <input
+            v-model="manualFileInput"
+            type="text"
+            placeholder="https://drive.google.com/file/d/... o ID del archivo"
+            class="flex-1 px-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-xs text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
+            @keyup.enter="handleLinkManualFile"
+          >
+          <UButton
+            color="neutral"
+            variant="outline"
+            size="sm"
+            icon="i-heroicons-link"
+            label="Vincular"
+            :disabled="!manualFileInput.trim()"
+            :loading="isLinkingManual"
+            class="shrink-0"
+            @click="handleLinkManualFile"
+          />
+        </div>
+      </div>
+    </div>
+
+    <!-- 4. LINKED GROUP MANAGEMENT -->
+    <div v-if="isLinked" class="space-y-4">
+      <!-- Linked File Summary Box -->
+      <div class="p-4 rounded-2xl bg-indigo-50/40 dark:bg-indigo-950/20 border border-indigo-200/80 dark:border-indigo-900/60 space-y-3">
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div class="min-w-0 space-y-0.5">
+            <div class="flex items-center gap-1.5">
+              <UIcon name="i-heroicons-cloud" class="size-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+              <span class="text-sm font-bold text-gray-900 dark:text-white truncate">
+                {{ syncSettings.fileName || 'lotocontrol-compartidos.json' }}
+              </span>
+            </div>
+            <p class="text-[11px] text-gray-500 dark:text-gray-400 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span class="font-mono" :title="syncSettings.fileId">ID: {{ shortFileId }}</span>
+              <span>·</span>
+              <span>Última sincronización: <strong class="text-gray-700 dark:text-gray-200">{{ formatSyncTimestamp(syncSettings.lastSyncedAt) }}</strong></span>
+            </p>
+            <p
+              v-if="lastSummary"
+              class="text-[11px] text-indigo-700 dark:text-indigo-300 font-medium"
+            >
+              Revisión #{{ lastSummary.revision }} · {{ formatSyncSummaryDescription(lastSummary).description }}
+            </p>
+          </div>
+
+          <a
+            v-if="driveFileWebUrl"
+            :href="driveFileWebUrl"
+            target="_blank"
+            rel="noopener"
+            class="inline-flex items-center gap-1 text-xs font-bold text-brand-600 dark:text-brand-400 hover:underline shrink-0"
+          >
+            <span>Abrir en Drive</span>
+            <UIcon name="i-heroicons-arrow-top-right-on-square" class="size-3.5" />
+          </a>
+        </div>
+
+        <!-- Collaborator Chips -->
+        <div class="pt-2 border-t border-indigo-200/60 dark:border-indigo-900/50 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[11px] font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+              Miembros con acceso ({{ collaborators.length }})
+            </span>
+            <button
+              v-if="isConnected"
+              type="button"
+              class="text-[11px] font-semibold text-brand-600 dark:text-brand-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
+              :disabled="isRefreshingCollaborators"
+              @click="handleRefreshCollaborators"
+            >
+              <UIcon
+                name="i-heroicons-arrow-path"
+                class="size-3"
+                :class="{ 'animate-spin': isRefreshingCollaborators }"
+              />
+              <span>Actualizar</span>
+            </button>
+          </div>
+
+          <div v-if="collaborators.length > 0" class="flex flex-wrap gap-1.5">
+            <span
+              v-for="(person, index) in collaborators"
+              :key="person.id || person.emailAddress || index"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200"
+            >
+              <span class="font-medium truncate max-w-[200px]">
+                {{ person.emailAddress || person.displayName || 'Usuario' }}
+              </span>
+              <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800 dark:bg-indigo-900/60 dark:text-indigo-200">
+                {{ formatCollaboratorRole(person.role) }}
+              </span>
+            </span>
+          </div>
+
+          <p v-else class="text-[11px] text-gray-500 dark:text-gray-400">
+            {{ isConnected
+              ? 'Aún no hay otros colaboradores cargados. Invita a otro miembro con su correo Gmail abajo.'
+              : 'Conecta con Google para ver los miembros con acceso al archivo.' }}
+          </p>
+        </div>
+
+        <!-- Reconnect Warning or Last Error -->
+        <UAlert
+          v-if="needsReconnect && !isConnected"
+          color="warning"
+          variant="soft"
+          icon="i-heroicons-exclamation-triangle"
+          title="Sesión de Google caducada"
+          description="Pulsa «Sincronizar ahora» o «Conectar con Google» para renovar el acceso."
+        />
+
+        <UAlert
+          v-if="lastError"
+          color="error"
+          variant="soft"
+          icon="i-heroicons-exclamation-triangle"
+          title="Error en la última sincronización"
+          :description="lastError"
+        />
+      </div>
+
+      <!-- Primary Sync & Share Actions -->
+      <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+        <UButton
+          color="primary"
+          size="md"
+          icon="i-heroicons-arrow-path"
+          label="Sincronizar ahora"
+          :loading="isSyncing"
+          :disabled="!isConfigured"
+          class="font-bold"
+          @click="handleSyncNow(true)"
+        />
+
+        <UButton
+          color="neutral"
+          variant="outline"
+          size="md"
+          icon="i-heroicons-share"
+          label="Compartir enlace de invitación"
+          :loading="isSharingInvite"
+          @click="handleShareInviteLink"
+        />
+      </div>
+
+      <!-- Collaborator Invite Form -->
+      <div class="p-4 rounded-2xl bg-gray-50 dark:bg-gray-800/40 border border-gray-200 dark:border-gray-800 space-y-2">
+        <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wide">
+          Invitar colaborador por Gmail
+        </label>
+        <div class="flex flex-col sm:flex-row gap-2">
+          <input
+            v-model="inviteEmailInput"
+            type="email"
+            placeholder="amigo@gmail.com"
+            :disabled="!isConnected"
+            class="flex-1 px-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-xs text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500 disabled:opacity-60"
+            @keyup.enter="handleInviteCollaborator"
+          >
+          <UButton
+            color="primary"
+            variant="subtle"
+            size="sm"
+            icon="i-heroicons-user-plus"
+            label="Invitar como Editor"
+            :disabled="!isConnected || !inviteEmailInput.trim()"
+            :loading="isInviting"
+            class="shrink-0"
+            @click="handleInviteCollaborator"
+          />
+        </div>
+        <p class="text-[11px] text-gray-500 dark:text-gray-400">
+          {{ isConnected
+            ? 'Le otorga permiso de Editor en Google Drive y le envía notificación. Si la app OAuth está en modo Pruebas, añádelo también en «Usuarios de prueba».'
+            : 'Inicia sesión con Google para invitar a nuevos miembros.' }}
+        </p>
+      </div>
+
+      <!-- Include Photos Toggle -->
+      <div class="flex items-start justify-between gap-3 p-3.5 rounded-2xl bg-gray-50 dark:bg-gray-800/40 border border-gray-200 dark:border-gray-800">
+        <div class="flex items-start gap-2.5 min-w-0">
+          <UIcon name="i-heroicons-photo" class="size-4 text-gray-500 dark:text-gray-400 shrink-0 mt-0.5" />
+          <div class="min-w-0">
+            <span class="block text-xs font-bold text-gray-800 dark:text-gray-200">
+              Incluir fotos de boletos compartidos (≤ 500 KB)
+            </span>
+            <p class="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">
+              Sincroniza también la imagen comprimida de cada boleto compartido. Las fotos que superen 500 KB se omiten automáticamente.
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          role="switch"
+          :aria-checked="syncSettings.includePhotos"
+          aria-label="Incluir fotos de boletos compartidos"
+          class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 dark:focus:ring-offset-gray-900"
+          :class="syncSettings.includePhotos ? 'bg-brand-600 dark:bg-brand-500' : 'bg-gray-300 dark:bg-gray-600'"
+          @click="handleToggleIncludePhotos"
+        >
+          <span
+            class="inline-block size-4 transform rounded-full bg-white shadow-xs transition-transform"
+            :class="syncSettings.includePhotos ? 'translate-x-6' : 'translate-x-1'"
+          />
+        </button>
+      </div>
+
+      <!-- Secondary Unlink Action -->
+      <div class="pt-1 flex justify-end">
+        <UButton
+          color="error"
+          variant="ghost"
+          size="sm"
+          icon="i-heroicons-link-slash"
+          label="Desvincular archivo"
+          @click="handleUnlinkFile"
+        />
+      </div>
+    </div>
+  </div>
+</template>

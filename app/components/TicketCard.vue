@@ -31,6 +31,11 @@ const netResult = computed(() => {
   return (props.ticket.prize || 0) - (props.ticket.cost || 0)
 })
 
+const sharedBadgeTooltip = computed(() => {
+  const actor = props.ticket.sharedUpdatedBy || props.ticket.sharedBy
+  return actor ? `Boleto compartido (${actor})` : 'Boleto compartido en Google Drive'
+})
+
 const photoThumbnail = ref<string | null>(props.ticket.ticketPhoto || null)
 const isLoadingPhoto = ref(false)
 
@@ -95,6 +100,15 @@ const handleViewPhoto = () => {
 
             <span class="text-xs text-gray-400 font-medium">·</span>
             <span class="text-xs font-semibold text-gray-700 dark:text-gray-300">{{ gameDef.name }}</span>
+
+            <span
+              v-if="ticket.shared"
+              class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800 dark:bg-indigo-900/60 dark:text-indigo-200"
+              :title="sharedBadgeTooltip"
+            >
+              <UIcon name="i-heroicons-user-group" class="size-3" />
+              Compartido
+            </span>
           </div>
 
           <h3 class="text-base font-bold text-gray-900 dark:text-white leading-tight">

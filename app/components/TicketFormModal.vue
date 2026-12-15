@@ -64,7 +64,8 @@ const state = reactive({
   ticketPhotoType: undefined as string | undefined,
   notes: '',
   verified: true,
-  ocrExtracted: false
+  ocrExtracted: false,
+  shared: false
 })
 
 const costInput = ref('1.00')
@@ -132,6 +133,7 @@ const resetForm = () => {
   state.notes = ''
   state.verified = true
   state.ocrExtracted = false
+  state.shared = false
   costInput.value = def.defaultCost.toFixed(2)
   prizeInput.value = '0.00'
 }
@@ -159,6 +161,7 @@ watch(() => props.initialData, async (t) => {
     state.notes = t.notes || ''
     state.verified = t.verified ?? !t.ocrExtracted
     state.ocrExtracted = Boolean(t.ocrExtracted)
+    state.shared = Boolean(t.shared)
     costInput.value = t.cost ? t.cost.toFixed(2) : '0.00'
     prizeInput.value = t.prize ? t.prize.toFixed(2) : '0.00'
 
@@ -359,6 +362,9 @@ const handleSave = async () => {
     notes: state.notes.trim() || undefined,
     verified: state.verified,
     ocrExtracted: state.ocrExtracted,
+    shared: state.shared,
+    sharedBy: props.initialData?.sharedBy,
+    sharedUpdatedBy: props.initialData?.sharedUpdatedBy,
     collected: props.initialData?.collected,
     collectedAt: props.initialData?.collectedAt,
     createdAt: props.initialData?.createdAt || new Date().toISOString(),
@@ -763,6 +769,64 @@ const handleSave = async () => {
                   />
                   <span class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 font-bold">€</span>
                 </div>
+              </div>
+            </div>
+
+            <!-- 7B. SHARED TICKET (GOOGLE DRIVE GROUP SYNC) -->
+            <div
+              class="p-4 rounded-2xl border transition-colors space-y-2.5"
+              :class="state.shared
+                ? 'bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-200 dark:border-indigo-800/70'
+                : 'bg-gray-50 dark:bg-gray-800/40 border-gray-200 dark:border-gray-800'"
+            >
+              <div class="flex items-start justify-between gap-3">
+                <div class="flex items-start gap-2.5 min-w-0">
+                  <div
+                    class="size-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5"
+                    :class="state.shared
+                      ? 'bg-indigo-100 dark:bg-indigo-900/60 text-indigo-600 dark:text-indigo-300'
+                      : 'bg-gray-200/70 dark:bg-gray-700/60 text-gray-500 dark:text-gray-400'"
+                  >
+                    <UIcon name="i-heroicons-user-group" class="size-4" />
+                  </div>
+                  <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="text-xs font-bold text-gray-900 dark:text-white">
+                        Compartir boleto en grupo (Google Drive)
+                      </span>
+                      <span
+                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold"
+                        :class="state.shared
+                          ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900/70 dark:text-indigo-200'
+                          : 'bg-gray-200/80 text-gray-600 dark:bg-gray-700 dark:text-gray-300'"
+                      >
+                        <UIcon
+                          :name="state.shared ? 'i-heroicons-user-group' : 'i-heroicons-lock-closed'"
+                          class="size-3"
+                        />
+                        {{ state.shared ? 'Compartido' : 'Privado (solo este dispositivo)' }}
+                      </span>
+                    </div>
+                    <p class="text-[11px] text-gray-500 dark:text-gray-400 mt-1 leading-relaxed">
+                      Solo los boletos marcados como compartidos se sincronizan con otros usuarios; los demás permanecen privados en este dispositivo.
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  role="switch"
+                  :aria-checked="state.shared"
+                  aria-label="Compartir boleto en grupo (Google Drive)"
+                  class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 dark:focus:ring-offset-gray-900"
+                  :class="state.shared ? 'bg-indigo-600 dark:bg-indigo-500' : 'bg-gray-300 dark:bg-gray-600'"
+                  @click="state.shared = !state.shared"
+                >
+                  <span
+                    class="inline-block size-4 transform rounded-full bg-white shadow-xs transition-transform"
+                    :class="state.shared ? 'translate-x-6' : 'translate-x-1'"
+                  />
+                </button>
               </div>
             </div>
 

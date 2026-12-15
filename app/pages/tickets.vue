@@ -6,15 +6,27 @@ import {
   getGamesByOrganization
 } from '~/utils/lotteryGames'
 import type { PeriodFilter } from '~/utils/lotteryPeriods'
+import { useSharedDriveSync } from '~/composables/useSharedDriveSync'
 
 const lotteryStore = useLotteryStore()
 const { tickets } = storeToRefs(lotteryStore)
+const toast = useToast()
+
+const {
+  isLinked,
+  isConnected,
+  isSyncing,
+  hasPendingLocalChanges,
+  lastError,
+  syncNow
+} = useSharedDriveSync()
 
 // Filters State
 const searchQuery = ref('')
 const selectedOrg = ref<LotteryOrganization | 'all'>('all')
 const selectedGame = ref<string | 'all'>('all')
 const selectedStatus = ref<LotteryStatus | 'all'>('all')
+const selectedVisibility = ref<'all' | 'shared' | 'private'>('all')
 
 const selectedPeriod = ref<PeriodFilter>({
   type: 'all' // By default on tickets page show all or filter by period
@@ -40,6 +52,10 @@ watch(selectedOrg, () => {
   selectedGame.value = 'all'
 })
 
+// Visibility counts for segmented filter bar
+const sharedTicketsCount = computed(() => lotteryStore.sharedTicketsCount)
+const privateTicketsCount = computed(() => Math.max(0, tickets.value.length - sharedTicketsCount.value))
+
 // All ticket dates for the period generator
 const allDates = computed(() => tickets.value.map(t => t.drawDate || t.date))
 
@@ -50,6 +66,7 @@ const filteredTickets = computed(() => {
     organization: selectedOrg.value,
     game: selectedGame.value,
     status: selectedStatus.value,
+    visibility: selectedVisibility.value,
     search: searchQuery.value
   })
 })
@@ -62,6 +79,33 @@ const metrics = computed(() => {
 const handleOpenNewTicket = () => {
   selectedTicketForEdit.value = null
   isFormModalOpen.value = true
+}
+
+const handleSyncSharedTickets = async () => {
+  const summary = await syncNow({ interactiveAuth: true })
+  if (!summary) {
+    toast.add({
+      title: 'Error al sincronizar',
+      description: lastError.value || 'No se pudo completar la sincronización con Google Drive.',
+      color: 'error',
+      icon: 'i-heroicons-exclamation-triangle'
+    })
+    return
+  }
+
+  const parts: string[] = []
+  if (summary.pulledCount > 0) parts.push(`+${summary.pulledCount} recibidos`)
+  if (summary.pushedCount > 0) parts.push(`↑${summary.pushedCount} enviados`)
+  if (summary.deletedLocalCount > 0) parts.push(`${summary.deletedLocalCount} eliminados aquí`)
+  if (summary.deletedRemoteCount > 0) parts.push(`${summary.deletedRemoteCount} eliminados en Drive`)
+  if (summary.skippedLargePhotos > 0) parts.push(`${summary.skippedLargePhotos} foto(s) omitidas (> 500 KB)`)
+
+  toast.add({
+    title: parts.length > 0 ? 'Sincronización completada' : 'Todo al día',
+    description: parts.length > 0 ? parts.join(' · ') : 'No había cambios nuevos en los boletos compartidos.',
+    color: 'success',
+    icon: 'i-heroicons-check-circle'
+  })
 }
 
 const handleEditTicket = (ticket: LotteryTicket) => {
@@ -99,6 +143,7 @@ const resetFilters = () => {
   selectedOrg.value = 'all'
   selectedGame.value = 'all'
   selectedStatus.value = 'all'
+  selectedVisibility.value = 'all'
   selectedPeriod.value = { type: 'all' }
 }
 </script>
@@ -116,7 +161,25 @@ const resetFilters = () => {
         </p>
       </div>
 
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <UButton
+          v-if="isLinked"
+          :color="isConnected ? 'neutral' : 'warning'"
+          variant="outline"
+          size="md"
+          :icon="isConnected ? 'i-heroicons-arrow-path' : 'i-heroicons-cloud'"
+          :loading="isSyncing"
+          class="font-semibold"
+          @click="handleSyncSharedTickets"
+        >
+          <span>{{ isConnected ? 'Sincronizar' : 'Reconectar Drive' }}</span>
+          <span
+            v-if="hasPendingLocalChanges && !isSyncing"
+            class="size-2 rounded-full bg-amber-500 inline-block ml-1"
+            title="Cambios locales pendientes de sincronizar"
+          />
+        </UButton>
+
         <UButton
           color="primary"
           size="md"
@@ -131,7 +194,7 @@ const resetFilters = () => {
     <!-- 1. PERIOD FILTER BAR (Semanal, Mensual, Anual, Histórico, Rango) -->
     <PeriodFilterBar v-model="selectedPeriod" :ticket-dates="allDates" />
 
-    <!-- 2. SEARCH & ADVANCED FILTERS (ORGANIZATION, GAME, STATUS) -->
+    <!-- 2. SEARCH & ADVANCED FILTERS (ORGANIZATION, GAME, STATUS, VISIBILITY) -->
     <div class="rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-4 shadow-xs space-y-3">
       <!-- Search Input -->
       <div class="relative">
@@ -141,7 +204,7 @@ const resetFilters = () => {
           type="text"
           placeholder="Buscar por nombre, números jugados o notas..."
           class="w-full pl-10 pr-4 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs sm:text-sm text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
-        />
+        >
         <button
           v-if="searchQuery"
           type="button"
@@ -149,6 +212,48 @@ const resetFilters = () => {
           @click="searchQuery = ''"
         >
           <UIcon name="i-heroicons-x-mark" class="size-4" />
+        </button>
+      </div>
+
+      <!-- Visibility Segmented Filter -->
+      <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
+        <button
+          type="button"
+          class="px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer inline-flex items-center gap-1.5"
+          :class="selectedVisibility === 'all'
+            ? 'bg-brand-600 text-white shadow-xs'
+            : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'"
+          @click="selectedVisibility = 'all'"
+        >
+          <UIcon name="i-heroicons-ticket" class="size-3.5" />
+          <span>Todos</span>
+          <span class="opacity-75">({{ tickets.length }})</span>
+        </button>
+
+        <button
+          type="button"
+          class="px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer inline-flex items-center gap-1.5"
+          :class="selectedVisibility === 'shared'
+            ? 'bg-indigo-600 text-white shadow-xs'
+            : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'"
+          @click="selectedVisibility = 'shared'"
+        >
+          <UIcon name="i-heroicons-user-group" class="size-3.5" />
+          <span>Compartidos</span>
+          <span class="opacity-75">({{ sharedTicketsCount }})</span>
+        </button>
+
+        <button
+          type="button"
+          class="px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer inline-flex items-center gap-1.5"
+          :class="selectedVisibility === 'private'
+            ? 'bg-gray-800 dark:bg-gray-200 text-white dark:text-gray-900 shadow-xs'
+            : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'"
+          @click="selectedVisibility = 'private'"
+        >
+          <UIcon name="i-heroicons-lock-closed" class="size-3.5" />
+          <span>Privados</span>
+          <span class="opacity-75">({{ privateTicketsCount }})</span>
         </button>
       </div>
 
@@ -220,7 +325,7 @@ const resetFilters = () => {
       </div>
 
       <button
-        v-if="searchQuery || selectedOrg !== 'all' || selectedGame !== 'all' || selectedStatus !== 'all' || selectedPeriod.type !== 'all'"
+        v-if="searchQuery || selectedOrg !== 'all' || selectedGame !== 'all' || selectedStatus !== 'all' || selectedVisibility !== 'all' || selectedPeriod.type !== 'all'"
         type="button"
         class="text-xs text-brand-600 dark:text-brand-400 hover:underline font-bold cursor-pointer"
         @click="resetFilters"

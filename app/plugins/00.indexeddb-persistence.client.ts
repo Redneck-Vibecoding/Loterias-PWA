@@ -1,8 +1,12 @@
+import { toRaw } from 'vue'
 import {
   getTickets,
   getSettings,
+  getSharedTombstones,
   setTickets
 } from '~/utils/appDatabase'
+import type { LotteryTicket } from '~/stores/lottery'
+import { normalizeGoogleDriveSyncSettings } from '~/stores/settings'
 
 export default defineNuxtPlugin(async () => {
   try {
@@ -10,9 +14,10 @@ export default defineNuxtPlugin(async () => {
     const settingsStore = useSettingsStore()
     const sorteosStore = useSorteosStore()
 
-    const [tickets, settings] = await Promise.all([
+    const [tickets, settings, sharedTombstones] = await Promise.all([
       getTickets(),
       getSettings(),
+      getSharedTombstones(),
       sorteosStore.cargar().catch((err) => {
         console.error('Error loading sorteos from IndexedDB:', err)
       })
@@ -27,15 +32,24 @@ export default defineNuxtPlugin(async () => {
       }
     }
 
+    lotteryStore.sharedTombstones = Array.isArray(sharedTombstones) ? sharedTombstones : []
+
     if (settings) {
-      settingsStore.$patch(settings)
+      settingsStore.$patch({
+        ...settings,
+        googleDriveSync: normalizeGoogleDriveSyncSettings(settings.googleDriveSync)
+      })
     }
 
     lotteryStore.isLoaded = true
 
     watch(() => lotteryStore.tickets, async (updatedTickets) => {
       try {
-        await setTickets(updatedTickets)
+        const sanitized = updatedTickets.map((ticket) => {
+          const { ticketPhoto: _p, ...rest } = toRaw(ticket)
+          return rest as LotteryTicket
+        })
+        await setTickets(sanitized)
       } catch (e) {
         console.error('Error auto-syncing tickets:', e)
       }

@@ -1,8 +1,11 @@
 import { toRaw } from 'vue'
 import { defineStore } from 'pinia'
 import {
+  getSharedTombstones as persistGetSharedTombstones,
   getTickets as persistGetTickets,
-  setTickets as persistSetTickets
+  setSharedTombstones as persistSetSharedTombstones,
+  setTickets as persistSetTickets,
+  type SharedTicketTombstone
 } from '~/utils/appDatabase'
 import {
   buildLotteryAttachmentId,
@@ -42,6 +45,12 @@ export interface LotteryTicket {
   collected?: boolean
   /** ISO timestamp recorded when the prize was marked as collected. */
   collectedAt?: string
+  /** True when this ticket is shared with the Google Drive group. */
+  shared?: boolean
+  /** Email or display name of the user who originally shared this ticket. */
+  sharedBy?: string
+  /** Email or display name of the user who last modified this shared ticket. */
+  sharedUpdatedBy?: string
   createdAt: string
   updatedAt: string
 }
@@ -59,6 +68,38 @@ const stripPersistedTicketPhoto = (ticket: LotteryTicket): LotteryTicket => {
 const persistTicketsSnapshot = async (tickets: LotteryTicket[]): Promise<void> => {
   await persistSetTickets(tickets.map(stripPersistedTicketPhoto))
 }
+
+const clonePlainTombstone = (tombstone: SharedTicketTombstone): SharedTicketTombstone => {
+  const raw = toRaw(tombstone)
+  return {
+    id: raw.id,
+    deletedAt: raw.deletedAt,
+    ...(raw.deletedBy ? { deletedBy: raw.deletedBy } : {})
+  }
+}
+
+const persistTombstonesSnapshot = async (tombstones: SharedTicketTombstone[]): Promise<void> => {
+  await persistSetSharedTombstones(tombstones.map(clonePlainTombstone))
+}
+
+const upsertSharedTombstone = (
+  tombstones: SharedTicketTombstone[],
+  id: string,
+  deletedAt: string,
+  deletedBy?: string
+): SharedTicketTombstone[] => [
+  ...tombstones.filter(entry => entry.id !== id),
+  {
+    id,
+    deletedAt,
+    ...(deletedBy ? { deletedBy } : {})
+  }
+]
+
+const removeSharedTombstone = (
+  tombstones: SharedTicketTombstone[],
+  id: string
+): SharedTicketTombstone[] => tombstones.filter(entry => entry.id !== id)
 
 const prepareTicketForSave = async (ticket: LotteryTicket): Promise<LotteryTicket> => {
   if (!ticket.ticketPhoto) return ticket
@@ -81,6 +122,7 @@ const prepareTicketForSave = async (ticket: LotteryTicket): Promise<LotteryTicke
 export const useLotteryStore = defineStore('lottery', {
   state: () => ({
     tickets: [] as LotteryTicket[],
+    sharedTombstones: [] as SharedTicketTombstone[],
     isLoaded: false
   }),
 
@@ -98,12 +140,17 @@ export const useLotteryStore = defineStore('lottery', {
       return this.allTotalPrizes - this.allTotalCost
     },
 
-    // Return filtered tickets by period, organization, game and status
+    // Count of tickets shared with the Google Drive group
+    sharedTicketsCount: (state): number =>
+      state.tickets.filter(t => Boolean(t.shared)).length,
+
+    // Return filtered tickets by period, organization, game, status and visibility
     getFilteredTickets: (state) => (options?: {
       period?: PeriodFilter
       organization?: LotteryOrganization | 'all'
       game?: string | 'all'
       status?: LotteryStatus | 'all'
+      visibility?: 'all' | 'shared' | 'private'
       search?: string
     }): LotteryTicket[] => {
       let result = [...state.tickets]
@@ -122,6 +169,12 @@ export const useLotteryStore = defineStore('lottery', {
 
       if (options?.status && options.status !== 'all') {
         result = result.filter(t => t.status === options.status)
+      }
+
+      if (options?.visibility === 'shared') {
+        result = result.filter(t => Boolean(t.shared))
+      } else if (options?.visibility === 'private') {
+        result = result.filter(t => !t.shared)
       }
 
       if (options?.search && options.search.trim()) {
@@ -182,10 +235,14 @@ export const useLotteryStore = defineStore('lottery', {
     async loadTickets(): Promise<void> {
       if (this.isLoaded) return
       try {
-        const stored = await persistGetTickets()
+        const [stored, tombstones] = await Promise.all([
+          persistGetTickets(),
+          persistGetSharedTombstones()
+        ])
         if (stored && Array.isArray(stored)) {
           this.tickets = stored
         }
+        this.sharedTombstones = Array.isArray(tombstones) ? tombstones : []
       } catch (e) {
         console.error('Error loading tickets from IndexedDB:', e)
       } finally {
@@ -196,18 +253,29 @@ export const useLotteryStore = defineStore('lottery', {
     async saveTicket(ticket: LotteryTicket): Promise<LotterySaveResult> {
       const now = new Date().toISOString()
       const existingIndex = this.tickets.findIndex(t => t.id === ticket.id)
+      const existing = existingIndex !== -1 ? this.tickets[existingIndex] : undefined
 
       let attachmentRemoved = false
-      if (existingIndex !== -1) {
-        const existing = this.tickets[existingIndex]
-        if (existing?.ticketPhotoId && !ticket.ticketPhoto && !ticket.ticketPhotoId) {
+      if (existing) {
+        if (existing.ticketPhotoId && !ticket.ticketPhoto && !ticket.ticketPhotoId) {
           await deleteLotteryAttachment(existing.ticketPhotoId)
           attachmentRemoved = true
         }
       }
 
+      let tombstonesChanged = false
+      if (existing?.shared && !ticket.shared) {
+        this.sharedTombstones = upsertSharedTombstone(this.sharedTombstones, ticket.id, now)
+        tombstonesChanged = true
+      } else if (ticket.shared && this.sharedTombstones.some(entry => entry.id === ticket.id)) {
+        this.sharedTombstones = removeSharedTombstone(this.sharedTombstones, ticket.id)
+        tombstonesChanged = true
+      }
+
       const preparedTicket = await prepareTicketForSave({
         ...ticket,
+        ...(ticket.shared && !ticket.sharedBy && existing?.sharedBy ? { sharedBy: existing.sharedBy } : {}),
+        ...(ticket.shared && !ticket.sharedUpdatedBy && existing?.sharedUpdatedBy ? { sharedUpdatedBy: existing.sharedUpdatedBy } : {}),
         updatedAt: now,
         createdAt: ticket.createdAt || now
       })
@@ -219,7 +287,95 @@ export const useLotteryStore = defineStore('lottery', {
       }
 
       await persistTicketsSnapshot(this.tickets)
+      if (tombstonesChanged) {
+        await persistTombstonesSnapshot(this.sharedTombstones)
+      }
       return { ticket: preparedTicket, attachmentRemoved }
+    },
+
+    async toggleTicketShared(ticketId: string, shared: boolean, actor?: string): Promise<void> {
+      const ticket = this.tickets.find(t => t.id === ticketId)
+      if (!ticket) return
+
+      const now = new Date().toISOString()
+      const wasShared = Boolean(ticket.shared)
+      ticket.shared = shared
+
+      if (shared) {
+        if (!ticket.sharedBy && actor) {
+          ticket.sharedBy = actor
+        }
+        if (actor) {
+          ticket.sharedUpdatedBy = actor
+        }
+        this.sharedTombstones = removeSharedTombstone(this.sharedTombstones, ticketId)
+      } else if (wasShared) {
+        if (actor) {
+          ticket.sharedUpdatedBy = actor
+        }
+        this.sharedTombstones = upsertSharedTombstone(this.sharedTombstones, ticketId, now, actor)
+      }
+
+      ticket.updatedAt = now
+      await Promise.all([
+        persistTicketsSnapshot(this.tickets),
+        persistTombstonesSnapshot(this.sharedTombstones)
+      ])
+    },
+
+    async applySharedSyncResult(payload: {
+      upserted: LotteryTicket[]
+      removedIds: string[]
+      tombstones: SharedTicketTombstone[]
+    }): Promise<void> {
+      for (const incoming of payload.upserted) {
+        const existingIndex = this.tickets.findIndex(t => t.id === incoming.id)
+        const existing = existingIndex !== -1 ? this.tickets[existingIndex] : undefined
+        const normalized: LotteryTicket = { ...incoming }
+
+        if (incoming.ticketPhoto) {
+          const photoId = buildLotteryAttachmentId(incoming.id)
+          const saved = await saveLotteryAttachment({
+            id: photoId,
+            dataUrl: incoming.ticketPhoto,
+            name: incoming.ticketPhotoName,
+            type: incoming.ticketPhotoType
+          })
+          normalized.ticketPhotoId = photoId
+          normalized.ticketPhotoSize = saved.size
+          delete normalized.ticketPhoto
+        } else if (
+          existing?.ticketPhotoId
+          && normalized.ticketPhotoName
+          && existing.ticketPhotoName === normalized.ticketPhotoName
+        ) {
+          normalized.ticketPhotoId = existing.ticketPhotoId
+          normalized.ticketPhotoSize = normalized.ticketPhotoSize ?? existing.ticketPhotoSize
+        }
+
+        if (existingIndex !== -1) {
+          this.tickets[existingIndex] = normalized
+        } else {
+          this.tickets.unshift(normalized)
+        }
+      }
+
+      for (const id of payload.removedIds) {
+        const index = this.tickets.findIndex(t => t.id === id)
+        if (index === -1) continue
+
+        const removed = this.tickets[index]
+        if (removed?.ticketPhotoId) {
+          await deleteLotteryAttachment(removed.ticketPhotoId)
+        }
+        this.tickets.splice(index, 1)
+      }
+
+      this.sharedTombstones = payload.tombstones.map(clonePlainTombstone)
+      await Promise.all([
+        persistTicketsSnapshot(this.tickets),
+        persistTombstonesSnapshot(this.sharedTombstones)
+      ])
     },
 
     async updatePrizeStatus(ticketId: string, status: LotteryStatus, prizeAmount: number = 0): Promise<void> {
@@ -279,7 +435,22 @@ export const useLotteryStore = defineStore('lottery', {
         await deleteLotteryAttachment(ticket.ticketPhotoId)
       }
 
+      const wasShared = Boolean(ticket?.shared)
       this.tickets.splice(index, 1)
+
+      if (wasShared) {
+        this.sharedTombstones = upsertSharedTombstone(
+          this.sharedTombstones,
+          id,
+          new Date().toISOString()
+        )
+        await Promise.all([
+          persistTicketsSnapshot(this.tickets),
+          persistTombstonesSnapshot(this.sharedTombstones)
+        ])
+        return
+      }
+
       await persistTicketsSnapshot(this.tickets)
     },
 
@@ -293,7 +464,11 @@ export const useLotteryStore = defineStore('lottery', {
       }
 
       this.tickets = []
-      await persistTicketsSnapshot([])
+      this.sharedTombstones = []
+      await Promise.all([
+        persistTicketsSnapshot([]),
+        persistTombstonesSnapshot([])
+      ])
     },
 
     /**

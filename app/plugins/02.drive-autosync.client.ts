@@ -1,0 +1,102 @@
+const SHARED_CHANGE_DEBOUNCE_MS = 4_000
+
+export default defineNuxtPlugin((nuxtApp) => {
+  if (!import.meta.client) return
+
+  const lotteryStore = useLotteryStore()
+  const {
+    isConnected,
+    isLinked,
+    isSyncing,
+    hasPendingLocalChanges,
+    syncSettings,
+    restoreSession,
+    syncNow,
+    syncIfReady
+  } = useSharedDriveSync()
+
+  let debounceTimer: ReturnType<typeof setTimeout> | null = null
+
+  const buildSharedFingerprint = (): string => {
+    const sharedTickets = lotteryStore.tickets
+      .filter(ticket => Boolean(ticket.shared))
+      .map(ticket => ({
+        id: ticket.id,
+        title: ticket.title,
+        organization: ticket.organization,
+        game: ticket.game,
+        date: ticket.date,
+        drawDate: ticket.drawDate,
+        numbers: ticket.numbers,
+        betsCount: ticket.betsCount,
+        barcode: ticket.barcode,
+        cost: ticket.cost,
+        status: ticket.status,
+        prize: ticket.prize,
+        verified: ticket.verified,
+        collected: ticket.collected,
+        collectedAt: ticket.collectedAt,
+        notes: ticket.notes,
+        ticketPhotoId: ticket.ticketPhotoId,
+        ticketPhotoName: ticket.ticketPhotoName,
+        ticketPhotoSize: ticket.ticketPhotoSize,
+        sharedBy: ticket.sharedBy,
+        sharedUpdatedBy: ticket.sharedUpdatedBy,
+        updatedAt: ticket.updatedAt
+      }))
+      .sort((a, b) => a.id.localeCompare(b.id))
+
+    const tombstones = [...lotteryStore.sharedTombstones]
+      .sort((a, b) => a.id.localeCompare(b.id))
+
+    return JSON.stringify({ sharedTickets, tombstones })
+  }
+
+  const scheduleDebouncedSync = () => {
+    if (debounceTimer) {
+      clearTimeout(debounceTimer)
+    }
+    debounceTimer = setTimeout(() => {
+      debounceTimer = null
+      if (!syncSettings.value.enabled || !isLinked.value || !isConnected.value || isSyncing.value) {
+        return
+      }
+      void nuxtApp.runWithContext(() => syncNow({ interactiveAuth: false }))
+    }, SHARED_CHANGE_DEBOUNCE_MS)
+  }
+
+  // Restore session on boot and perform initial sync if already connected and linked
+  const restored = restoreSession()
+  if (restored && syncSettings.value.enabled && isLinked.value) {
+    void nuxtApp.runWithContext(() => syncIfReady({ minIntervalMs: 0 }))
+  }
+
+  watch(buildSharedFingerprint, (nextFingerprint, previousFingerprint) => {
+    if (!lotteryStore.isLoaded) return
+    if (nextFingerprint === previousFingerprint) return
+    if (isSyncing.value) return
+
+    hasPendingLocalChanges.value = true
+    if (syncSettings.value.enabled && isLinked.value && isConnected.value) {
+      scheduleDebouncedSync()
+    }
+  })
+
+  const handleVisibilityChange = () => {
+    if (document.visibilityState === 'visible') {
+      void nuxtApp.runWithContext(() => syncIfReady())
+    }
+  }
+
+  const handleOnline = () => {
+    void nuxtApp.runWithContext(() => syncIfReady())
+  }
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+  }
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('online', handleOnline)
+  }
+})

@@ -1,9 +1,28 @@
 import type { LotteryTicket } from '~/stores/lottery'
 
+export interface SharedTicketTombstone {
+  id: string
+  deletedAt: string
+  deletedBy?: string
+}
+
+export interface GoogleDriveSyncSettings {
+  enabled: boolean
+  clientId: string
+  fileId: string
+  fileName: string
+  includePhotos: boolean
+  userEmail?: string
+  userName?: string
+  lastSyncedAt?: string
+  lastRemoteVersion?: string
+}
+
 export interface AppSettingsSnapshot {
   monthlyBudget?: number
   defaultOrganization?: 'onlae' | 'once' | 'otros'
   currency?: string
+  googleDriveSync?: GoogleDriveSyncSettings
 }
 
 export interface AppDatabaseState {
@@ -34,7 +53,8 @@ export const APP_STATE_KEYS = {
   tickets: 'tickets',
   settings: 'settings',
   uiPreferences: 'uiPreferences',
-  migrationVersion: 'migrationVersion'
+  migrationVersion: 'migrationVersion',
+  sharedTombstones: 'sharedTombstones'
 } as const
 
 const isIndexedDbAvailable = () => typeof indexedDB !== 'undefined'
@@ -152,6 +172,15 @@ export const getSettings = async (): Promise<AppSettingsSnapshot | null> => {
 
 export const setSettings = async (settings: AppSettingsSnapshot): Promise<void> => {
   return setAppStateValue(APP_STATE_KEYS.settings, settings)
+}
+
+export const getSharedTombstones = async (): Promise<SharedTicketTombstone[]> => {
+  const stored = await getAppStateValue<SharedTicketTombstone[]>(APP_STATE_KEYS.sharedTombstones)
+  return Array.isArray(stored) ? stored : []
+}
+
+export const setSharedTombstones = async (tombstones: SharedTicketTombstone[]): Promise<void> => {
+  return setAppStateValue(APP_STATE_KEYS.sharedTombstones, tombstones)
 }
 
 export const getUiPreference = async <T extends boolean | string | number | null>(key: string): Promise<T | null> => {

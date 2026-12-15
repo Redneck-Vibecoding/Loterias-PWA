@@ -296,6 +296,9 @@ const handleShareApp = async () => {
       </div>
     </div>
 
+    <!-- 1B. SHARED TICKETS SYNC (GOOGLE DRIVE) -->
+    <GoogleDriveSyncCard />
+
     <!-- 2. DATA MANAGEMENT (SEED & CLEAR) -->
     <div class="rounded-3xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-5 sm:p-6 shadow-xs space-y-4">
       <div class="flex items-center gap-3">
