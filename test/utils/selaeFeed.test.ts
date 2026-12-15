@@ -1,3 +1,6 @@
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { comprobarBoleto } from '~/utils/comprobacion/comprobar'
 import {
@@ -9,10 +12,16 @@ import {
   type ResultadoLnac
 } from '~/utils/comprobacion/fuente'
 import {
+  CLOUD_FALLBACK_URLS,
+  fetchSelaeResults,
   mergeDrawHistory,
   normalizeSelaeDraw,
+  parseCombinacionGanadoraPage,
+  parseElPaisPage,
   parseRssFallback,
-  parseSpanishDecimal
+  parseRtvePage,
+  parseSpanishDecimal,
+  snapLnacDatesToAuthoritative
 } from '../../scripts/fetch-selae-results.mjs'
 
 describe('parseSpanishDecimal', () => {
@@ -115,6 +124,89 @@ describe('mergeDrawHistory', () => {
     // Conserva premios existentes cuando el entrante viene sin ellos
     expect(res.sorteos.find(d => d.fecha === '2026-11-19')?.premios).toHaveLength(1)
   })
+
+  it('preserves priced entries over pending nulls, upgrades pending to priced, and keeps LNAC extractions', () => {
+    const existing = [
+      {
+        id: 'EMIL_2026-12-11',
+        fecha: '2026-12-11',
+        premios: [{ categoria: '1', importe: 157606502, acertantes: 0 }, { categoria: '2', importe: 246297.05, acertantes: 1 }]
+      },
+      {
+        id: 'EMIL_2026-12-15',
+        fecha: '2026-12-15',
+        millon: 'JGF19636',
+        premios: [{ categoria: '1', importe: null }, { categoria: '2', importe: null }]
+      }
+    ]
+    const incoming = [
+      {
+        id: 'EMIL_2026-12-11',
+        fecha: '2026-12-11',
+        id_sorteo: '1331302099',
+        premios: [{ categoria: '1', importe: null }, { categoria: '2', importe: null }]
+      },
+      {
+        id: 'EMIL_2026-12-15',
+        fecha: '2026-12-15',
+        premios: [{ categoria: '1', importe: 0, acertantes: 0 }, { categoria: '2', importe: 200000.5, acertantes: 1 }]
+      }
+    ]
+
+    const merged = mergeDrawHistory(existing, incoming, 10)
+    const dec11 = merged.sorteos.find(d => d.fecha === '2026-12-11') as ResultadoEmil
+    const dec15 = merged.sorteos.find(d => d.fecha === '2026-12-15') as ResultadoEmil
+    expect(dec11.id_sorteo).toBe('1331302099')
+    expect(dec11.premios?.[1]?.importe).toBe(246297.05)
+    expect(dec15.millon).toBe('JGF19636')
+    expect(dec15.premios?.[1]?.importe).toBe(200000.5)
+
+    const lnacMerged = mergeDrawHistory(
+      [
+        {
+          id: 'LNAC_2026-12-06',
+          id_sorteo: '1330809098',
+          fecha: '2026-12-06',
+          tipoSorteo: 'extraordinario',
+          precioDecimo: 15,
+          primerPremio: '46448',
+          segundoPremio: '02323',
+          fraccionEspecial: 9,
+          serieEspecial: 3,
+          extracciones4: [],
+          extracciones3: [],
+          extracciones2: [],
+          reintegros: [1, 8, 9],
+          premios: [{ categoria: '1', importe: 130000 }]
+        }
+      ],
+      [
+        {
+          id: 'LNAC_2026-12-06',
+          fecha: '2026-12-06',
+          tipoSorteo: 'sabado',
+          primerPremio: '46448',
+          segundoPremio: '02323',
+          extracciones4: ['0589', '2089'],
+          extracciones3: ['211', '299'],
+          extracciones2: ['41', '90'],
+          reintegros: [1, 8, 9],
+          premios: []
+        }
+      ],
+      10
+    )
+    const lnac = lnacMerged.sorteos[0] as ResultadoLnac
+    expect(lnac.id_sorteo).toBe('1330809098')
+    expect(lnac.tipoSorteo).toBe('extraordinario')
+    expect(lnac.precioDecimo).toBe(15)
+    expect(lnac.fraccionEspecial).toBe(9)
+    expect(lnac.serieEspecial).toBe(3)
+    expect(lnac.extracciones4).toEqual(['0589', '2089'])
+    expect(lnac.extracciones3).toEqual(['211', '299'])
+    expect(lnac.extracciones2).toEqual(['41', '90'])
+    expect(lnac.premios).toEqual([{ categoria: '1', importe: 130000 }])
+  })
 })
 
 describe('parseRssFallback y mapeo a comprobarBoleto', () => {
@@ -164,5 +256,648 @@ describe('parseRssFallback y mapeo a comprobarBoleto', () => {
     expect(feed.byGame.bonoloto).toHaveLength(1)
     expect(feed.byGame.euromillones).toHaveLength(1)
     expect(feed.draws).toHaveLength(4)
+  })
+})
+
+const cgLnacLatestHtml = `
+  <div class="gameSummaryBlock" data-gametype="loteria-nacional">
+    <span class="sk_fontSize11 fdLoteria-nacional">Sábado, 12 diciembre 2026</span>
+    <dl class="numbers plain"><dt>Primer premio</dt><dd>79.584</dd></dl>
+    <dl class="numbers plain"><dt>Segundo premio</dt><dd><ul><li>75.841</li></ul></dd></dl>
+    <dl class="numbers plain"><dt>Últimas 4 cifras</dt><dd><ul><li>4308</li><li>5406</li></ul></dd></dl>
+    <dl class="numbers plain"><dt>Últimas 3 cifras</dt><dd><ul><li>068</li><li>140</li></ul></dd></dl>
+    <dl class="numbers plain"><dt>Últimas 2 cifras</dt><dd><ul><li>17</li><li>72</li><li>72</li><li>89</li></ul></dd></dl>
+    <dl class="numbers plain"><dt>Reintegros</dt><dd><ul><li>2</li><li>4</li><li>9</li></ul></dd></dl>
+    <table class="escrutinioTable">
+      <thead><tr><th>Categorías</th><th>Premios</th></tr></thead>
+      <tbody>
+        <tr><td>Primer premio</td><td>60.000,00 €</td></tr>
+        <tr><td>Reintegro</td><td>6,00 €</td></tr>
+        <tr><td>Dos últimas cifras del 1º premio</td><td>12,00 €</td></tr>
+        <tr><td>Tres últimas cifras del 1º premio</td><td>30,00 €</td></tr>
+        <tr><td>Centena del primer premio</td><td>30,00 €</td></tr>
+        <tr><td>Anterior y posterior al 1º premio</td><td>1.200,00 €</td></tr>
+        <tr><td>Segundo premio</td><td>12.000,00 €</td></tr>
+        <tr><td>Centena del 2º premio</td><td>30,00 €</td></tr>
+        <tr><td>4 últimas cifras</td><td>150,00 €</td></tr>
+        <tr><td>3 últimas cifras</td><td>30,00 €</td></tr>
+        <tr><td>2 últimas cifras</td><td>12,00 €</td></tr>
+      </tbody>
+    </table>
+  </div>
+`
+
+const cgLnacHistoryHtml = `
+  <div class="gameSummaryBlock" data-gametype="loteria-nacional">
+    <span class="sk_fontSize11 fdLoteria-nacional">Sábado, 05 diciembre 2026</span>
+    <dl class="numbers plain"><dt>Primer premio</dt><dd>46.448</dd></dl>
+    <dl class="numbers plain"><dt>Serie</dt><dd>003</dd><dt>Fracción</dt><dd>09</dd></dl>
+    <dl class="numbers plain"><dt>Segundo premio</dt><dd><ul><li>02.323</li></ul></dd></dl>
+    <dl class="numbers plain"><dt>Últimas 4 cifras</dt><dd><ul><li>0589</li><li>2089</li></ul></dd></dl>
+    <dl class="numbers plain"><dt>Últimas 3 cifras</dt><dd><ul><li>211</li><li>299</li></ul></dd></dl>
+    <dl class="numbers plain"><dt>Últimas 2 cifras</dt><dd><ul><li>41</li><li>90</li></ul></dd></dl>
+    <dl class="numbers plain"><dt>Reintegros</dt><dd><ul><li>1</li><li>8</li><li>9</li></ul></dd></dl>
+  </div>
+`
+
+const cgLaprLatestHtml = `
+  <div class="gameSummaryBlock" data-gametype="primitiva">
+    <span class="sk_fontSize11 fdPrimitiva">Lunes, 14 diciembre 2026</span>
+    <p>Ayer. Bote: <strong>16.300.000</strong><small>€</small>.</p>
+    <ul class="numbers sexy">
+      <li>3</li><li>23</li><li>24</li><li>26</li><li>33</li><li>47</li>
+      <li data-extra><span class="fPrimitiva" title="Complementario">C</span>25</li>
+      <li data-extra><span class="fPrimitiva" title="Reintegro">R</span>6</li>
+    </ul>
+    <dl class="numbers"><dt>Joker</dt><dd>9320939</dd></dl>
+    <table class="escrutinioTable">
+      <thead><tr><th>Categorías</th><th>Acertantes</th><th>Premios</th></tr></thead>
+      <tbody>
+        <tr><td>Especial (6+R)</td><td>0</td><td>0,00 €</td></tr>
+        <tr><td>1 (6)</td><td>1</td><td>690.373,38 €</td></tr>
+        <tr><td>2 (5+C)</td><td>6</td><td>18.658,74 €</td></tr>
+        <tr><td>3 (5)</td><td>96</td><td>2.137,98 €</td></tr>
+        <tr><td>4 (4)</td><td>6960</td><td>42,89 €</td></tr>
+        <tr><td>5 (3)</td><td>127317</td><td>8,00 €</td></tr>
+        <tr><td>Reintegro</td><td>625435</td><td>1,00 €</td></tr>
+      </tbody>
+    </table>
+    <table class="escrutinioTable">
+      <thead><tr><th>Joker</th><th>Premios</th></tr></thead>
+      <tbody>
+        <tr><td>1ª Categoría (7 cifras)</td><td>1.000.000,00<small>€</small></td></tr>
+      </tbody>
+    </table>
+  </div>
+`
+
+const cgBonoLatestHtml = `
+  <div class="gameSummaryBlock" data-gametype="bonoloto">
+    <span class="sk_fontSize11 fdBonoloto">Martes, 15 diciembre 2026</span>
+    <p>Hoy. Bote: <strong>600.000</strong><small>€</small>.</p>
+    <ul class="numbers sexy">
+      <li>13</li><li>19</li><li>25</li><li>36</li><li>37</li><li>47</li>
+      <li data-extra><span title="Complementario">C</span>43</li>
+      <li data-extra><span title="Reintegro">R</span>2</li>
+    </ul>
+    <table class="escrutinioTable">
+      <thead><tr><th>Categorías</th><th>Acertantes</th><th>Premios</th></tr></thead>
+      <tbody>
+        <tr><td>1 (6)</td><td>2</td><td>371.075,90 €</td></tr>
+        <tr><td>2 (5+C)</td><td>2</td><td>70.821,64 €</td></tr>
+        <tr><td>3 (5)</td><td>91</td><td>778,26 €</td></tr>
+        <tr><td>4 (4)</td><td>5174</td><td>20,53 €</td></tr>
+        <tr><td>5 (3)</td><td>86932</td><td>4,00 €</td></tr>
+        <tr><td>Reintegro</td><td>468354</td><td>0,50 €</td></tr>
+      </tbody>
+    </table>
+  </div>
+`
+
+const cgEmilLatestHtml = `
+  <div class="gameSummaryBlock" data-gametype="euromillones">
+    <span class="sk_fontSize11 fdEuromillones">Martes, 15 diciembre 2026</span>
+    <p>Hoy. Bote: <strong>17.000.000</strong><small>€</small>.</p>
+    <ul class="numbers sexy">
+      <li>11</li><li>19</li><li>25</li><li>43</li><li>50</li>
+      <li data-extra><span title="Estrellas">E</span>2</li>
+      <li data-extra><span title="Estrellas">E</span>6</li>
+    </ul>
+    <dl class="numbers"><dt>Millón</dt><dd>JGF19636</dd></dl>
+    <table class="escrutinioTable">
+      <thead><tr><th>Categorías</th><th>Acertantes</th><th>Acertantes España</th><th>Premios</th></tr></thead>
+      <tbody>
+        <tr><td>1 (5+2)</td><td>-</td><td>-</td><td>-</td></tr>
+        <tr><td>2 (5+1)</td><td>4</td><td>1</td><td>246.297,05 €</td></tr>
+        <tr><td>Millón</td><td>-</td><td>-</td><td>-</td></tr>
+        <tr><td>Lluvia de millones</td><td>-</td><td>-</td><td>-</td></tr>
+      </tbody>
+    </table>
+    <table class="escrutinioTable">
+      <thead><tr><th>Millón</th><th>Premios</th></tr></thead>
+      <tbody><tr><td>JGF19636</td><td>1.000.000,00<small>€</small></td></tr></tbody>
+    </table>
+  </div>
+`
+
+const elPaisLnacHtml = `
+  <div class="caja sorteo estirar">
+    <div class="loterianacional">
+      <div class="fecha">domingo 06/12/2026</div>
+      <div class="resultados">
+        <div class="modulo1"><h4>Primer premio</h4><ul><li>46448</li></ul></div>
+        <div class="modulo2"><h4>Segundo premio</h4><ul><li>02323</li></ul></div>
+        <div class="modulo3"><h4>Reintegros</h4><ul><li> 1 8 9</li></ul></div>
+      </div>
+    </div>
+  </div>
+`
+
+const elPaisLaprHtml = `
+  <div class="caja sorteo estirar">
+    <div class="primitiva">
+      <div class="fecha">s\uFFFDbado 12/12/2026</div>
+      <div class="resultados">
+        <div class="modulo1"><ul><li>06</li><li>32</li><li>36</li><li>37</li><li>42</li><li>45</li></ul></div>
+        <div class="modulo3"><h4>Complementario</h4><ul><li>40</li></ul></div>
+        <div class="modulo2"><h4>Reintegro</h4><ul><li>2</li></ul></div>
+      </div>
+      <div class="premios">
+        <table><tbody>
+          <tr><th>CATEGOR&Iacute;A</th><th>ACERTANTES</th><th>EUROS</th></tr>
+          <tr><td>Especial (6 Aciertos + R)</td><td>0</td><td>0</td></tr>
+          <tr><td>1\uFFFD (6 Aciertos)</td><td>2</td><td>621636,23</td></tr>
+          <tr><td>Reintegro</td><td>993140</td><td>1</td></tr>
+        </tbody></table>
+      </div>
+    </div>
+  </div>
+`
+
+const elPaisBonoHtml = `
+  <div class="caja sorteo estirar">
+    <div class="bonoloto">
+      <div class="fecha">s\uFFFDbado 12/12/2026</div>
+      <div class="resultados">
+        <div class="modulo1"><ul><li>02</li><li>06</li><li>25</li><li>36</li><li>39</li><li>44</li></ul></div>
+        <div class="modulo3"><h4>Complementario</h4><ul><li>05</li></ul></div>
+        <div class="modulo2"><h4>Reintegro</h4><ul><li>2</li></ul></div>
+      </div>
+      <div class="premios">
+        <table><tbody>
+          <tr><th>CATEGOR&Iacute;A</th><th>ACERTANTES</th><th>EUROS</th></tr>
+          <tr><td>1\uFFFD (6 Aciertos)</td><td>0</td><td>0</td></tr>
+          <tr><td>2\uFFFD (5 Aciertos + C)</td><td>2</td><td>81282,86</td></tr>
+          <tr><td>Reintegro</td><td>514933</td><td>0,5</td></tr>
+        </tbody></table>
+      </div>
+    </div>
+  </div>
+`
+
+const elPaisEmilHtml = `
+  <div class="caja sorteo estirar">
+    <div class="euromillones">
+      <div class="fecha">viernes 11/12/2026</div>
+      <div class="resultados">
+        <div class="modulo1"><ul><li>22</li><li>25</li><li>32</li><li>37</li><li>39</li></ul></div>
+        <div class="modulo2"><ul><li>03</li><li>04</li></ul></div>
+      </div>
+      <div class="premios">
+        <table><tbody>
+          <tr><th>CATEGOR&Iacute;A</th><th>Europa</th><th>España</th><th>EUROS</th></tr>
+          <tr><td>1\uFFFD 5 + 2</td><td>1</td><td>0</td><td>157606502</td></tr>
+          <tr><td>2\uFFFD 5 + 1</td><td>4</td><td>1</td><td>246297,05</td></tr>
+          <tr><td>13\uFFFD 2 + 0</td><td>1420182</td><td>254793</td><td>4,41</td></tr>
+        </tbody></table>
+      </div>
+    </div>
+  </div>
+`
+
+const rtveLnacHtml = `
+  <li id='lnac_20261206' class='mbpelem'>
+    <a href="https://www.rtve.es/loterias/loteria-nacional/?idsorteo=1330809098">Share</a>
+    <article>
+      <main class="mainBox">
+        <ul>
+          <li><span>Primer premio</span><strong class="bet_right">46448</strong></li>
+          <li><span>Segundo premio</span><strong class="bet_right">02323</strong></li>
+        </ul>
+      </main>
+      <section class="auxBox">
+        <ul class="especial">
+          <li><span>Fracci&oacute;n</span><strong class="bet_right">9</strong></li>
+          <li><span>Serie</span><strong class="bet_right">3</strong></li>
+        </ul>
+        <ul>
+          <li><abbr title="Reintegro">R</abbr><strong class="bet_right">1</strong></li>
+          <li><abbr title="Reintegro">R</abbr><strong class="bet_right">8</strong></li>
+          <li><abbr title="Reintegro">R</abbr><strong class="bet_right">9</strong></li>
+        </ul>
+      </section>
+    </article>
+    <table data-game="LNAC">
+      <thead><tr><th scope="col">Categor&iacute;a</th><th scope="col">N. acertantes</th><th scope="col">Cuant&iacute;as</th></tr></thead>
+      <tbody>
+        <tr><th><strong>Premio Especial</strong></th><td>1</td><td>15.000.000,00 &euro;</td></tr>
+        <tr><th><strong>1er Premio</strong></th><td>1</td><td>130.000,00 &euro;</td></tr>
+        <tr><th><strong>2&#x00ba; Premio</strong></th><td>1</td><td>25.000,00 &euro;</td></tr>
+        <tr><th><strong>Reintegro</strong></th><td>1</td><td>15,00 &euro;</td></tr>
+        <tr><th><strong>Extracción de 4 cifras</strong></th><td>1</td><td>375,00 &euro;</td></tr>
+        <tr><th><strong>Extracción de 3 cifras</strong></th><td>1</td><td>75,00 &euro;</td></tr>
+        <tr><th><strong>Extracción de 2 cifras</strong></th><td>1</td><td>30,00 &euro;</td></tr>
+      </tbody>
+    </table>
+  </li>
+  <li id='lnac_20261203' class='mbpelem'>
+    <a href="https://www.rtve.es/loterias/loteria-nacional/?idsorteo=1330509097">Share</a>
+    <article>
+      <main class="mainBox">
+        <ul>
+          <li><span>Primer premio</span><strong class="bet_right">53683</strong></li>
+          <li><span>Segundo premio</span><strong class="bet_right">02746</strong></li>
+        </ul>
+      </main>
+      <section class="auxBox">
+        <ul>
+          <li><abbr title="Reintegro">R</abbr><strong class="bet_right">3</strong></li>
+          <li><abbr title="Reintegro">R</abbr><strong class="bet_right">5</strong></li>
+          <li><abbr title="Reintegro">R</abbr><strong class="bet_right">6</strong></li>
+        </ul>
+      </section>
+    </article>
+    <table data-game="LNAC">
+      <tbody>
+        <tr><th><strong>1er Premio</strong></th><td>1</td><td>30.000,00 &euro;</td></tr>
+        <tr><th><strong>2&#x00ba; Premio</strong></th><td>1</td><td>6.003,00 &euro;</td></tr>
+        <tr><th><strong>Reintegro</strong></th><td>1</td><td>3,00 &euro;</td></tr>
+      </tbody>
+    </table>
+  </li>
+`
+
+const rtveLaprHtml = `
+  <li id='lapr_20261214' class='mbpelem'>
+    <a href="https://www.rtve.es/loterias/loteria-primitiva/?idsorteo=1331604150">Share</a>
+    <article>
+      <main class="mainBox">
+        <ul>
+          <li><strong class='bet_right'>03</strong></li>
+          <li><strong class='bet_right'>23</strong></li>
+          <li><strong class='bet_right'>24</strong></li>
+          <li><strong class='bet_right'>26</strong></li>
+          <li><strong class='bet_right'>33</strong></li>
+          <li><strong class='bet_right'>47</strong></li>
+        </ul>
+      </main>
+      <section class="auxBox">
+        <ul>
+          <li><abbr title='Complementario'>C</abbr><strong class='bet_right'>25</strong></li>
+          <li><abbr title='Reintegro'>R</abbr><strong class='bet_right'>06</strong></li>
+        </ul>
+      </section>
+      <div class="xtraBox"><span>El joker</span><strong class="bet_right">9320939</strong></div>
+    </article>
+    <table data-game="LAPR">
+      <tbody><tr><th><strong>1ª (6 Aciertos)</strong></th><td>1</td><td>690.373,00 &euro;</td></tr></tbody>
+    </table>
+  </li>
+`
+
+const rtveBonoHtml = `
+  <li id='bono_20261215' class='mbpelem'>
+    <a href="https://www.rtve.es/loterias/bonoloto/?idsorteo=1331701349">Share</a>
+    <article>
+      <main class="mainBox">
+        <ul>
+          <li><strong class='bet_right'>13</strong></li>
+          <li><strong class='bet_right'>19</strong></li>
+          <li><strong class='bet_right'>25</strong></li>
+          <li><strong class='bet_right'>36</strong></li>
+          <li><strong class='bet_right'>37</strong></li>
+          <li><strong class='bet_right'>47</strong></li>
+        </ul>
+      </main>
+      <section class="auxBox">
+        <ul>
+          <li><abbr title='Complementario'>C</abbr><strong class='bet_right'>43</strong></li>
+          <li><abbr title='Reintegro'>R</abbr><strong class='bet_right'>02</strong></li>
+        </ul>
+      </section>
+    </article>
+  </li>
+`
+
+const rtveEmilHtml = `
+  <li id='emil_20261211' class='mbpelem'>
+    <a href="https://www.rtve.es/loterias/euromillones/?idsorteo=1331302099">Share</a>
+    <article>
+      <main class="mainBox">
+        <ul>
+          <li><strong class='bet_right'>22</strong></li>
+          <li><strong class='bet_right'>25</strong></li>
+          <li><strong class='bet_right'>32</strong></li>
+          <li><strong class='bet_right'>37</strong></li>
+          <li><strong class='bet_right'>39</strong></li>
+        </ul>
+      </main>
+      <section class="auxBox">
+        <ul>
+          <li><abbr title='Estrella'>*</abbr><strong class='bet_right'>03</strong></li>
+          <li><abbr title='Estrella'>*</abbr><strong class='bet_right'>04</strong></li>
+        </ul>
+      </section>
+      <div class="xtraBox"><span>El mill&oacute;n</span><strong class="bet_right">JFG74726</strong></div>
+    </article>
+    <table data-game="EMIL">
+      <tbody><tr><th><strong>2ª 5 + 1</strong></th><td>1</td><td>246.297,00 &euro;</td></tr></tbody>
+    </table>
+  </li>
+`
+
+describe('parseCombinacionGanadoraPage', () => {
+  it('parses LNAC latest page with deduplicated extractions, derived precioDecimo, and merged secondary categories', () => {
+    const draws = parseCombinacionGanadoraPage('LNAC', cgLnacLatestHtml) as ResultadoLnac[]
+    expect(draws).toHaveLength(1)
+    const draw = draws[0]!
+    expect(draw.id).toBe('LNAC_2026-12-12')
+    expect(draw.primerPremio).toBe('79584')
+    expect(draw.segundoPremio).toBe('75841')
+    expect(draw.extracciones4).toEqual(['4308', '5406'])
+    expect(draw.extracciones3).toEqual(['068', '140'])
+    expect(draw.extracciones2).toEqual(['17', '72', '89'])
+    expect(draw.reintegros).toEqual([2, 4, 9])
+    expect(draw.precioDecimo).toBe(6)
+    expect(draw.tipoSorteo).toBe('sabado')
+    expect(draw.premios?.find(p => p.categoria === '1')?.importe).toBe(60000)
+    expect(draw.premios?.find(p => p.categoria === 'aprox_1')?.importe).toBe(1000)
+    expect(draw.premios?.find(p => p.categoria === 'aprox_2')?.importe).toBe(554)
+  })
+
+  it('parses LAPR while ignoring the second Joker escrutinioTable', () => {
+    const draws = parseCombinacionGanadoraPage('LAPR', cgLaprLatestHtml) as ResultadoLapr[]
+    expect(draws).toHaveLength(1)
+    const draw = draws[0]!
+    expect(draw.fecha).toBe('2026-12-14')
+    expect(draw.numeros).toEqual([3, 23, 24, 26, 33, 47])
+    expect(draw.complementario).toBe(25)
+    expect(draw.reintegro).toBe(6)
+    expect(draw.joker).toBe('9320939')
+    expect(draw.bote).toBe(16300000)
+    expect(draw.premios?.find(p => p.categoria === '1')?.importe).toBe(690373.38)
+    expect(draw.premios?.find(p => p.categoria === '1')?.acertantes).toBe(1)
+  })
+
+  it('parses BONO exact 0.50 € reintegro and EMIL Spain winners plus pending null amounts', () => {
+    const bono = parseCombinacionGanadoraPage('BONO', cgBonoLatestHtml)[0] as ResultadoBono
+    expect(bono.fecha).toBe('2026-12-15')
+    expect(bono.reintegro).toBe(2)
+    expect(bono.premios?.find(p => p.categoria === 'reintegro')).toEqual({
+      categoria: 'reintegro',
+      importe: 0.5,
+      acertantes: 468354
+    })
+
+    const emil = parseCombinacionGanadoraPage('EMIL', cgEmilLatestHtml)[0] as ResultadoEmil
+    expect(emil.fecha).toBe('2026-12-15')
+    expect(emil.numeros).toEqual([11, 19, 25, 43, 50])
+    expect(emil.estrellas).toEqual([2, 6])
+    expect(emil.millon).toBe('JGF19636')
+    expect(emil.premios).toHaveLength(2)
+    expect(emil.premios?.[0]).toEqual({ categoria: '1', importe: null })
+    expect(emil.premios?.[1]).toEqual({ categoria: '2', importe: 246297.05, acertantes: 1 })
+  })
+})
+
+describe('parseElPaisPage', () => {
+  it('parses LAPR, BONO, EMIL (mixed ISO-8859-1 ordinals + exact cents) and LNAC', () => {
+    const lapr = parseElPaisPage('LAPR', elPaisLaprHtml)[0] as ResultadoLapr
+    expect(lapr.fecha).toBe('2026-12-12')
+    expect(lapr.complementario).toBe(40)
+    expect(lapr.reintegro).toBe(2)
+    expect(lapr.premios?.find(p => p.categoria === '1')).toEqual({
+      categoria: '1',
+      importe: 621636.23,
+      acertantes: 2
+    })
+
+    const bono = parseElPaisPage('BONO', elPaisBonoHtml)[0] as ResultadoBono
+    expect(bono.premios?.find(p => p.categoria === 'reintegro')).toEqual({
+      categoria: 'reintegro',
+      importe: 0.5,
+      acertantes: 514933
+    })
+
+    const emil = parseElPaisPage('EMIL', elPaisEmilHtml)[0] as ResultadoEmil
+    expect(emil.fecha).toBe('2026-12-11')
+    expect(emil.estrellas).toEqual([3, 4])
+    expect(emil.premios?.find(p => p.categoria === '2')).toEqual({
+      categoria: '2',
+      importe: 246297.05,
+      acertantes: 1
+    })
+    expect(emil.premios?.find(p => p.categoria === '13')).toEqual({
+      categoria: '13',
+      importe: 4.41,
+      acertantes: 254793
+    })
+
+    const lnac = parseElPaisPage('LNAC', elPaisLnacHtml)[0] as ResultadoLnac
+    expect(lnac.fecha).toBe('2026-12-06')
+    expect(lnac.dia_semana).toBe('domingo')
+    expect(lnac.tipoSorteo).toBe('extraordinario')
+    expect(lnac.primerPremio).toBe('46448')
+    expect(lnac.segundoPremio).toBe('02323')
+    expect(lnac.reintegros).toEqual([1, 8, 9])
+  })
+})
+
+describe('parseRtvePage', () => {
+  it('parses LNAC with id_sorteo and precioDecimo=15, plus LAPR and EMIL with empty premios', () => {
+    const lnacList = parseRtvePage('LNAC', rtveLnacHtml) as ResultadoLnac[]
+    expect(lnacList).toHaveLength(2)
+    const dec06 = lnacList[0]!
+    expect(dec06.id_sorteo).toBe('1330809098')
+    expect(dec06.fecha).toBe('2026-12-06')
+    expect(dec06.tipoSorteo).toBe('extraordinario')
+    expect(dec06.precioDecimo).toBe(15)
+    expect(dec06.fraccionEspecial).toBe(9)
+    expect(dec06.serieEspecial).toBe(3)
+    expect(dec06.premios?.find(p => p.categoria === 'especial')?.importe).toBe(15000000)
+
+    const dec03 = lnacList[1]!
+    expect(dec03.precioDecimo).toBe(3)
+    expect(dec03.tipoSorteo).toBe('jueves')
+    expect(dec03.premios?.find(p => p.categoria === '2')?.importe).toBe(6003)
+    expect(dec03.premios?.find(p => p.categoria === 'aprox_1')?.importe).toBe(1200)
+
+    const lapr = parseRtvePage('LAPR', rtveLaprHtml)[0] as ResultadoLapr
+    expect(lapr.id_sorteo).toBe('1331604150')
+    expect(lapr.joker).toBe('9320939')
+    expect(lapr.premios).toEqual([])
+
+    const emil = parseRtvePage('EMIL', rtveEmilHtml)[0] as ResultadoEmil
+    expect(emil.id_sorteo).toBe('1331302099')
+    expect(emil.millon).toBe('JFG74726')
+    expect(emil.premios).toEqual([])
+  })
+})
+
+describe('snapLnacDatesToAuthoritative', () => {
+  it('snaps CG 2026-12-05 draw to authoritative 2026-12-06 when 46448/02323 match', () => {
+    const cgDraws = parseCombinacionGanadoraPage('LNAC', cgLnacHistoryHtml)
+    const authDraws = parseRtvePage('LNAC', rtveLnacHtml)
+
+    expect(cgDraws[0]?.fecha).toBe('2026-12-05')
+    const snapped = snapLnacDatesToAuthoritative(cgDraws, authDraws) as ResultadoLnac[]
+    expect(snapped[0]?.fecha).toBe('2026-12-06')
+    expect(snapped[0]?.id).toBe('LNAC_2026-12-06')
+    expect(snapped[0]?.dia_semana).toBe('domingo')
+    expect(snapped[0]?.tipoSorteo).toBe('extraordinario')
+    expect(snapped[0]?.extracciones4).toEqual(['0589', '2089'])
+
+    const mismatched = snapLnacDatesToAuthoritative(
+      [{ id: 'LNAC_2026-12-05', fecha: '2026-12-05', primerPremio: '46448', segundoPremio: '99999' }],
+      authDraws
+    )
+    expect(mismatched[0]?.fecha).toBe('2026-12-05')
+  })
+})
+
+describe('fetchSelaeResults cloud fallback integration', () => {
+  it('falls back to RTVE, El País and Combinación Ganadora when SELAE returns HTTP 403', async () => {
+    const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'selae-cloud-test-'))
+    const outPath = path.join(tempDir, 'resultados.json')
+
+    try {
+      const responseMap: Record<string, { body: string, charset?: string }> = {
+        [CLOUD_FALLBACK_URLS.LNAC.rtve]: { body: rtveLnacHtml, charset: 'ISO-8859-1' },
+        [CLOUD_FALLBACK_URLS.LNAC.elPais]: { body: elPaisLnacHtml },
+        [CLOUD_FALLBACK_URLS.LNAC.combinacionGanadoraHistory]: { body: cgLnacHistoryHtml },
+        [CLOUD_FALLBACK_URLS.LNAC.combinacionGanadoraLatest]: { body: cgLnacLatestHtml },
+        [CLOUD_FALLBACK_URLS.LAPR.rtve]: { body: rtveLaprHtml, charset: 'ISO-8859-1' },
+        [CLOUD_FALLBACK_URLS.LAPR.elPais]: { body: elPaisLaprHtml },
+        [CLOUD_FALLBACK_URLS.LAPR.combinacionGanadoraHistory]: { body: cgLaprLatestHtml },
+        [CLOUD_FALLBACK_URLS.LAPR.combinacionGanadoraLatest]: { body: cgLaprLatestHtml },
+        [CLOUD_FALLBACK_URLS.BONO.rtve]: { body: rtveBonoHtml, charset: 'ISO-8859-1' },
+        [CLOUD_FALLBACK_URLS.BONO.elPais]: { body: elPaisBonoHtml },
+        [CLOUD_FALLBACK_URLS.BONO.combinacionGanadoraHistory]: { body: cgBonoLatestHtml },
+        [CLOUD_FALLBACK_URLS.BONO.combinacionGanadoraLatest]: { body: cgBonoLatestHtml },
+        [CLOUD_FALLBACK_URLS.EMIL.rtve]: { body: rtveEmilHtml, charset: 'ISO-8859-1' },
+        [CLOUD_FALLBACK_URLS.EMIL.elPais]: { body: elPaisEmilHtml },
+        [CLOUD_FALLBACK_URLS.EMIL.combinacionGanadoraHistory]: { body: cgEmilLatestHtml },
+        [CLOUD_FALLBACK_URLS.EMIL.combinacionGanadoraLatest]: { body: cgEmilLatestHtml }
+      }
+
+      const fetchImpl = async (url: string) => {
+        if (url.includes('loteriasyapuestas.es')) {
+          return new Response('Forbidden', { status: 403 })
+        }
+        const fixture = responseMap[url]
+        if (!fixture) {
+          return new Response('Not found', { status: 404 })
+        }
+        const bodyBytes = fixture.charset === 'ISO-8859-1'
+          ? Buffer.from(fixture.body, 'latin1')
+          : fixture.body
+        return new Response(bodyBytes, {
+          status: 200,
+          headers: { 'content-type': `text/html; charset=${fixture.charset ?? 'UTF-8'}` }
+        })
+      }
+
+      const result = await fetchSelaeResults({
+        outPath,
+        retries: 1,
+        now: new Date('2026-12-15T21:00:00Z'),
+        fetchImpl
+      })
+
+      expect(result.escrito).toBe(true)
+      expect(result.payload?.status).toBe('ok')
+      expect(result.payload?.source).toBe('SELAE (respaldo público: RTVE, El País, Combinación Ganadora)')
+
+      const written = JSON.parse(await fs.readFile(outPath, 'utf8'))
+      expect(written.status).toBe('ok')
+
+      const lnacDec06 = written.LNAC.find((d: ResultadoLnac) => d.fecha === '2026-12-06') as ResultadoLnac
+      expect(lnacDec06).toBeDefined()
+      expect(lnacDec06.id_sorteo).toBe('1330809098')
+      expect(lnacDec06.precioDecimo).toBe(15)
+      expect(lnacDec06.extracciones4).toEqual(['0589', '2089'])
+      expect(lnacDec06.premios?.find(p => p.categoria === 'extraccion_4')?.importe).toBe(375)
+      expect(written.LNAC.some((d: ResultadoLnac) => d.fecha === '2026-12-05')).toBe(false)
+
+      const laprDec14 = written.LAPR.find((d: ResultadoLapr) => d.fecha === '2026-12-14') as ResultadoLapr
+      expect(laprDec14.id_sorteo).toBe('1331604150')
+      expect(laprDec14.joker).toBe('9320939')
+      expect(laprDec14.premios?.find(p => p.categoria === '1')?.importe).toBe(690373.38)
+
+      const bonoDec15 = written.BONO.find((d: ResultadoBono) => d.fecha === '2026-12-15') as ResultadoBono
+      expect(bonoDec15.id_sorteo).toBe('1331701349')
+      expect(bonoDec15.premios?.find(p => p.categoria === 'reintegro')?.importe).toBe(0.5)
+
+      const emilDec11 = written.EMIL.find((d: ResultadoEmil) => d.fecha === '2026-12-11') as ResultadoEmil
+      expect(emilDec11.id_sorteo).toBe('1331302099')
+      expect(emilDec11.millon).toBe('JFG74726')
+      expect(emilDec11.premios?.find(p => p.categoria === '2')?.importe).toBe(246297.05)
+
+      const parsedFeed = parseResultadosFeed(written)
+      expect(parsedFeed.status).toBe('ok')
+      expect(parsedFeed.byGame.nacional.length).toBeGreaterThanOrEqual(2)
+      expect(parsedFeed.byGame.primitiva.length).toBeGreaterThanOrEqual(2)
+      expect(parsedFeed.byGame.bonoloto.length).toBeGreaterThanOrEqual(2)
+      expect(parsedFeed.byGame.euromillones.length).toBeGreaterThanOrEqual(2)
+    } finally {
+      await fs.rm(tempDir, { recursive: true, force: true })
+    }
+  })
+
+  it('continues updating from remaining cloudUrls even when one fallback site fails with HTTP 500', async () => {
+    const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'selae-cloud-partial-'))
+    const outPath = path.join(tempDir, 'resultados.json')
+
+    try {
+      const fetchImpl = async (url: string) => {
+        if (url.includes('loteriasyapuestas.es')) {
+          return new Response('Forbidden', { status: 403 })
+        }
+        if (url.includes('/fail-site')) {
+          return new Response('Server Error', { status: 500 })
+        }
+        const map: Record<string, string> = {
+          'https://mock.local/lnac/rtve': rtveLnacHtml,
+          'https://mock.local/lnac/cg-latest': cgLnacLatestHtml,
+          'https://mock.local/lapr/cg-latest': cgLaprLatestHtml,
+          'https://mock.local/bono/cg-latest': cgBonoLatestHtml,
+          'https://mock.local/emil/ep': elPaisEmilHtml
+        }
+        const html = map[url]
+        return html ? new Response(html, { status: 200 }) : new Response('Not found', { status: 404 })
+      }
+
+      const result = await fetchSelaeResults({
+        outPath,
+        retries: 1,
+        now: new Date('2026-12-15T21:00:00Z'),
+        fetchImpl,
+        cloudUrls: {
+          LNAC: {
+            rtve: 'https://mock.local/lnac/rtve',
+            elPais: 'https://mock.local/fail-site',
+            combinacionGanadoraHistory: 'https://mock.local/fail-site',
+            combinacionGanadoraLatest: 'https://mock.local/lnac/cg-latest'
+          },
+          LAPR: {
+            rtve: 'https://mock.local/fail-site',
+            elPais: 'https://mock.local/fail-site',
+            combinacionGanadoraHistory: 'https://mock.local/fail-site',
+            combinacionGanadoraLatest: 'https://mock.local/lapr/cg-latest'
+          },
+          BONO: {
+            rtve: 'https://mock.local/fail-site',
+            elPais: 'https://mock.local/fail-site',
+            combinacionGanadoraHistory: 'https://mock.local/fail-site',
+            combinacionGanadoraLatest: 'https://mock.local/bono/cg-latest'
+          },
+          EMIL: {
+            rtve: 'https://mock.local/fail-site',
+            elPais: 'https://mock.local/emil/ep',
+            combinacionGanadoraHistory: 'https://mock.local/fail-site',
+            combinacionGanadoraLatest: 'https://mock.local/fail-site'
+          }
+        }
+      })
+
+      expect(result.escrito).toBe(true)
+      expect(result.payload?.status).toBe('ok')
+      expect(result.payload?.LNAC).toHaveLength(3)
+      expect(result.payload?.LAPR).toHaveLength(1)
+      expect(result.payload?.BONO).toHaveLength(1)
+      expect(result.payload?.EMIL).toHaveLength(1)
+    } finally {
+      await fs.rm(tempDir, { recursive: true, force: true })
+    }
   })
 })

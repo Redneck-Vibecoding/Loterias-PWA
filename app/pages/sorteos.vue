@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import DrawJsonImport from '~/components/comprobacion/DrawJsonImport.vue'
 import DrawResultForm from '~/components/comprobacion/DrawResultForm.vue'
 import ProposalsPanel from '~/components/comprobacion/ProposalsPanel.vue'
@@ -22,6 +22,7 @@ const {
   officialFeedByGame,
   initialize,
   syncOfficialResults,
+  syncOfficialResultsIfStale,
   confirmProposal,
   deleteDrawResult,
   markPrizeCollected
@@ -110,29 +111,9 @@ const formatEuroAmount = (amount: number | null | undefined): string => {
   return `${amount.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`
 }
 
-const handleNetworkOnline = () => {
-  isOfflineMode.value = false
-  void syncOfficialResults()
-}
-
-const handleNetworkOffline = () => {
-  isOfflineMode.value = true
-}
-
 onMounted(async () => {
-  if (typeof window !== 'undefined') {
-    window.addEventListener('online', handleNetworkOnline)
-    window.addEventListener('offline', handleNetworkOffline)
-  }
   await initialize()
-  await syncOfficialResults()
-})
-
-onBeforeUnmount(() => {
-  if (typeof window !== 'undefined') {
-    window.removeEventListener('online', handleNetworkOnline)
-    window.removeEventListener('offline', handleNetworkOffline)
-  }
+  await syncOfficialResultsIfStale()
 })
 
 const handleLoadDrawFromMissing = (game: JuegoComprobable, date: string) => {

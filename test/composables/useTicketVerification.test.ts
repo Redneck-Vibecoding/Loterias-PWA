@@ -1,8 +1,12 @@
 // @vitest-environment happy-dom
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it } from 'vitest'
-import { useTicketVerification } from '~/composables/useTicketVerification'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  DEFAULT_AUTO_SYNC_INTERVAL_MS,
+  useTicketVerification
+} from '~/composables/useTicketVerification'
 import { useLotteryStore, type LotteryTicket } from '~/stores/lottery'
+import { useSorteosStore } from '~/stores/sorteos'
 import type { DrawResultSource } from '~/utils/comprobacion/fuente'
 
 const buildTicket = (overrides: Partial<LotteryTicket> = {}): LotteryTicket => ({
@@ -23,9 +27,20 @@ const buildTicket = (overrides: Partial<LotteryTicket> = {}): LotteryTicket => (
   ...overrides
 })
 
+const buildFeedResponse = (payload: Record<string, unknown>) => ({
+  ok: true,
+  status: 200,
+  json: async () => payload
+}) as unknown as Response
+
 describe('useTicketVerification', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
   })
 
   it('classifies proposals, missing results, future draws and ignores unsupported games', async () => {
@@ -300,4 +315,259 @@ describe('useTicketVerification', () => {
     expect(updated.prize).toBe(72)
     expect(verification.uncollectedPrizes.value.map(u => u.ticket.id)).toContain('t-nac-1')
   })
+
+  it('shares reactive official sync state across multiple composable instances and fetches with no-cache', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      buildFeedResponse({
+        updatedAt: '2026-12-15T20:00:00.000Z',
+        status: 'ok',
+        LAPR: [
+          {
+            id: 'LAPR_2026-12-14',
+            fecha: '2026-12-14',
+            dia_semana: 'lunes',
+            numeros: [4, 6, 24, 26, 27, 43],
+            complementario: 39,
+            reintegro: 4,
+            joker: '0249559',
+            premios: [{ categoria: '5', importe: 8 }]
+          }
+        ]
+      })
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    const first = useTicketVerification({ today: () => '2026-12-15' })
+    const second = useTicketVerification({ today: () => '2026-12-15' })
+
+    await first.syncOfficialResults('/resultados.json')
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(fetchMock).toHaveBeenCalledWith('/resultados.json', {
+      headers: { Accept: 'application/json' },
+      cache: 'no-cache'
+    })
+
+    expect(first.officialUpdatedAt.value).toBe('2026-12-15T20:00:00.000Z')
+    expect(second.officialUpdatedAt.value).toBe('2026-12-15T20:00:00.000Z')
+    expect(first.officialStatus.value).toBe('ok')
+    expect(second.officialStatus.value).toBe('ok')
+    expect(second.officialExtrasById.value['primitiva:2026-12-14']?.joker).toBe('0249559')
+
+    first.isOfflineMode.value = true
+    expect(second.isOfflineMode.value).toBe(true)
+  })
+
+  it('syncOfficialResultsIfStale skips within maxAgeMs, runs once stale, and skips while offline', async () => {
+    const onLineSpy = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true)
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        buildFeedResponse({
+          updatedAt: '2026-12-15T20:00:00.000Z',
+          status: 'ok',
+          BONO: [
+            {
+              id: 'BONO_2026-12-14',
+              fecha: '2026-12-14',
+              numeros: [1, 2, 3, 4, 5, 6],
+              complementario: 7,
+              reintegro: 8,
+              premios: []
+            }
+          ]
+        })
+      )
+      .mockResolvedValueOnce(
+        buildFeedResponse({
+          updatedAt: '2026-12-15T21:00:00.000Z',
+          status: 'ok',
+          BONO: [
+            {
+              id: 'BONO_2026-12-15',
+              fecha: '2026-12-15',
+              numeros: [10, 11, 12, 13, 14, 15],
+              complementario: 16,
+              reintegro: 9,
+              premios: []
+            }
+          ]
+        })
+      )
+    vi.stubGlobal('fetch', fetchMock)
+
+    const verification = useTicketVerification({ today: () => '2026-12-15' })
+    const sorteosStore = useSorteosStore()
+
+    const ranInitial = await verification.syncOfficialResultsIfStale({
+      feedUrl: '/resultados.json'
+    })
+    expect(ranInitial).toBe(true)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(verification.officialUpdatedAt.value).toBe('2026-12-15T20:00:00.000Z')
+    expect(sorteosStore.lastSyncAttemptAt).toBeGreaterThan(0)
+
+    const ranWithinCooldown = await verification.syncOfficialResultsIfStale({
+      feedUrl: '/resultados.json',
+      maxAgeMs: DEFAULT_AUTO_SYNC_INTERVAL_MS,
+      nowMs: sorteosStore.lastSyncAttemptAt + 5 * 60 * 1000
+    })
+    expect(ranWithinCooldown).toBe(false)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    const ranAfterStale = await verification.syncOfficialResultsIfStale({
+      feedUrl: '/resultados.json',
+      maxAgeMs: DEFAULT_AUTO_SYNC_INTERVAL_MS,
+      nowMs: sorteosStore.lastSyncAttemptAt + DEFAULT_AUTO_SYNC_INTERVAL_MS + 1000
+    })
+    expect(ranAfterStale).toBe(true)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(verification.officialUpdatedAt.value).toBe('2026-12-15T21:00:00.000Z')
+
+    onLineSpy.mockReturnValue(false)
+    const ranOffline = await verification.syncOfficialResultsIfStale({
+      feedUrl: '/resultados.json',
+      maxAgeMs: 0,
+      nowMs: sorteosStore.lastSyncAttemptAt + DEFAULT_AUTO_SYNC_INTERVAL_MS * 2
+    })
+    expect(ranOffline).toBe(false)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(verification.isOfflineMode.value).toBe(true)
+  })
+
+  it('explicit syncOfficialResults bypasses cooldown and preserves manual draws', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true)
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        buildFeedResponse({
+          updatedAt: '2026-12-15T20:00:00.000Z',
+          status: 'ok',
+          LAPR: [
+            {
+              id: 'LAPR_2026-12-14',
+              fecha: '2026-12-14',
+              numeros: [10, 20, 30, 40, 41, 42],
+              complementario: 43,
+              reintegro: 1,
+              premios: []
+            }
+          ],
+          BONO: [
+            {
+              id: 'BONO_2026-12-15',
+              fecha: '2026-12-15',
+              numeros: [1, 2, 3, 4, 5, 6],
+              complementario: 7,
+              reintegro: 2,
+              premios: []
+            }
+          ]
+        })
+      )
+      .mockResolvedValueOnce(
+        buildFeedResponse({
+          updatedAt: '2026-12-15T21:30:00.000Z',
+          status: 'partial',
+          LAPR: [
+            {
+              id: 'LAPR_2026-12-14',
+              fecha: '2026-12-14',
+              numeros: [11, 21, 31, 41, 42, 43],
+              complementario: 44,
+              reintegro: 3,
+              premios: []
+            }
+          ],
+          BONO: [
+            {
+              id: 'BONO_2026-12-15',
+              fecha: '2026-12-15',
+              numeros: [7, 8, 9, 10, 11, 12],
+              complementario: 13,
+              reintegro: 4,
+              premios: [{ categoria: '5', importe: 4 }]
+            }
+          ]
+        })
+      )
+    vi.stubGlobal('fetch', fetchMock)
+
+    const verification = useTicketVerification({ today: () => '2026-12-15' })
+    const sorteosStore = useSorteosStore()
+
+    await verification.initialize()
+    await verification.saveDrawResult({
+      juego: 'primitiva',
+      fecha: '2026-12-14',
+      numeros: [1, 2, 3, 4, 5, 6],
+      complementario: 7,
+      reintegro: 8,
+      premios: [{ categoria: '5', importe: 8 }],
+      origen: 'manual'
+    })
+
+    await verification.syncOfficialResultsIfStale({ feedUrl: '/resultados.json' })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    const skippedWithinCooldown = await verification.syncOfficialResultsIfStale({
+      feedUrl: '/resultados.json',
+      nowMs: sorteosStore.lastSyncAttemptAt + 1000
+    })
+    expect(skippedWithinCooldown).toBe(false)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    // Explicit manual sync must bypass cooldown and refresh remote draws immediately
+    await verification.syncOfficialResults('/resultados.json')
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(verification.officialUpdatedAt.value).toBe('2026-12-15T21:30:00.000Z')
+    expect(verification.officialStatus.value).toBe('partial')
+
+    const manualDraw = sorteosStore.buscar('primitiva', '2026-12-14')
+    expect(manualDraw?.origen).toBe('manual')
+    expect(manualDraw?.numeros).toEqual([1, 2, 3, 4, 5, 6])
+
+    const remoteDraw = sorteosStore.buscar('bonoloto', '2026-12-15')
+    expect(remoteDraw?.origen).toBe('remoto')
+    expect(remoteDraw?.numeros).toEqual([7, 8, 9, 10, 11, 12])
+  })
+
+  it('marks offline status on fetch failure without locking out subsequent stale sync retries', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true)
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Network down'))
+      .mockResolvedValueOnce(
+        buildFeedResponse({
+          updatedAt: '2026-12-15T22:00:00.000Z',
+          status: 'ok',
+          BONO: []
+        })
+      )
+    vi.stubGlobal('fetch', fetchMock)
+
+    const verification = useTicketVerification({ today: () => '2026-12-15' })
+    const sorteosStore = useSorteosStore()
+
+    const firstAttempt = await verification.syncOfficialResultsIfStale({
+      feedUrl: '/resultados.json'
+    })
+    expect(firstAttempt).toBe(true)
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+    expect(verification.isOfflineMode.value).toBe(true)
+    expect(verification.officialStatus.value).toBe('offline')
+    expect(sorteosStore.lastSyncAttemptAt).toBe(0)
+
+    const retryAttempt = await verification.syncOfficialResultsIfStale({
+      feedUrl: '/resultados.json'
+    })
+    expect(retryAttempt).toBe(true)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(verification.isOfflineMode.value).toBe(false)
+    expect(verification.officialStatus.value).toBe('ok')
+    expect(verification.officialUpdatedAt.value).toBe('2026-12-15T22:00:00.000Z')
+    expect(sorteosStore.lastSyncAttemptAt).toBeGreaterThan(0)
+  })
 })
+

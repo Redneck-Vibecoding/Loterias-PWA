@@ -2,11 +2,18 @@ import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import type { Sorteo } from '../types/sorteo'
 import { idSorteo } from '../utils/comprobacion/comprobar'
+import type { DrawExtraMeta } from '../utils/comprobacion/fuente'
 import { sorteosRepo } from '../utils/sorteosRepo'
 
 export const useSorteosStore = defineStore('sorteos', () => {
   const porId = ref<Record<string, Sorteo>>({})
   const cargado = ref(false)
+  const isSyncingOfficial = ref(false)
+  const isOfflineMode = ref(typeof navigator !== 'undefined' ? navigator.onLine === false : false)
+  const officialUpdatedAt = ref<string | null>(null)
+  const officialStatus = ref<'ok' | 'partial' | 'error' | 'offline' | null>(null)
+  const officialExtrasById = ref<Record<string, DrawExtraMeta>>({})
+  const lastSyncAttemptAt = ref<number>(0)
 
   const lista = computed(() => Object.values(porId.value))
 
@@ -35,5 +42,18 @@ export const useSorteosStore = defineStore('sorteos', () => {
 
   const buscar = (juego: string, fecha: string) => porId.value[idSorteo(juego, fecha)]
 
-  return { lista, cargado, cargar, guardar, borrar, buscar }
+  return {
+    lista,
+    cargado,
+    isSyncingOfficial,
+    isOfflineMode,
+    officialUpdatedAt,
+    officialStatus,
+    officialExtrasById,
+    lastSyncAttemptAt,
+    cargar,
+    guardar,
+    borrar,
+    buscar
+  }
 })

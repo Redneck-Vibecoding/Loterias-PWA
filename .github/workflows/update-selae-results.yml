@@ -3,7 +3,10 @@ name: Actualizar Resultados SELAE
 on:
   workflow_dispatch:
   schedule:
-    # Pasadas escalonadas diarias tras el cierre de los sorteos nocturnos (21:30 - 23:30 hora peninsular)
+    # Pasadas escalonadas diarias tras el cierre de los sorteos nocturnos (21:30 - 23:30 hora peninsular),
+    # repaso matinal para escrutinios tardíos y pasada de mediodía los sábados para Lotería Nacional
+    - cron: '0 7 * * *'
+    - cron: '30 13 * * 6'
     - cron: '45 20 * * *'
     - cron: '15 21 * * *'
     - cron: '45 21 * * *'

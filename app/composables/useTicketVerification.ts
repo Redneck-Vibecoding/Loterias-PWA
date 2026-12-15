@@ -1,4 +1,5 @@
 import { computed, ref } from 'vue'
+import { storeToRefs } from 'pinia'
 import { useLotteryStore, type LotteryTicket } from '~/stores/lottery'
 import { useSorteosStore } from '~/stores/sorteos'
 import type {
@@ -20,12 +21,13 @@ import { idSorteo } from '~/utils/comprobacion/comprobar'
 import {
   loadSelaeResultsFeed,
   localDrawSource,
-  type DrawExtraMeta,
   type DrawResultSource
 } from '~/utils/comprobacion/fuente'
 import { evaluarPendientes } from '~/utils/comprobacion/lote'
 import { esJuegoComprobable, REGLAS } from '~/utils/comprobacion/reglas'
 import { validarSorteo } from '~/utils/comprobacion/validar'
+
+export const DEFAULT_AUTO_SYNC_INTERVAL_MS = 30 * 60 * 1000
 
 export interface EnrichedProposal {
   result: ResultadoComprobacion
@@ -123,11 +125,13 @@ export function useTicketVerification(options: VerificationOptions = {}) {
 
   const isLoading = ref(false)
   const isReady = computed(() => sorteosStore.cargado)
-  const isSyncingOfficial = ref(false)
-  const officialUpdatedAt = ref<string | null>(null)
-  const officialStatus = ref<'ok' | 'partial' | 'error' | 'offline' | null>(null)
-  const officialExtrasById = ref<Record<string, DrawExtraMeta>>({})
-  const isOfflineMode = ref(typeof navigator !== 'undefined' ? navigator.onLine === false : false)
+  const {
+    isSyncingOfficial,
+    isOfflineMode,
+    officialUpdatedAt,
+    officialStatus,
+    officialExtrasById
+  } = storeToRefs(sorteosStore)
 
   /**
    * Loads draw results from the configured source and ensures local store hydration.
@@ -159,8 +163,8 @@ export function useTicketVerification(options: VerificationOptions = {}) {
   }
 
   /**
-   * Sincroniza los últimos 10 sorteos oficiales por juego desde `resultados.json`
-   * sin sobrescribir ediciones manuales del usuario y respetando caché offline.
+   * Syncs the latest 10 official draws per game from `resultados.json`
+   * without overwriting manual user edits and respecting offline cache.
    */
   async function syncOfficialResults(feedUrl?: string): Promise<void> {
     if (isSyncingOfficial.value) return
@@ -193,6 +197,8 @@ export function useTicketVerification(options: VerificationOptions = {}) {
           origen: 'remoto'
         })
       }
+
+      sorteosStore.lastSyncAttemptAt = Date.now()
     } catch (err) {
       console.warn('No se pudo actualizar resultados.json desde la red:', err)
       isOfflineMode.value = true
@@ -200,6 +206,34 @@ export function useTicketVerification(options: VerificationOptions = {}) {
     } finally {
       isSyncingOfficial.value = false
     }
+  }
+
+  /**
+   * Syncs official results only when online, idle, and past the staleness cooldown.
+   */
+  async function syncOfficialResultsIfStale(options?: {
+    maxAgeMs?: number
+    feedUrl?: string
+    nowMs?: number
+  }): Promise<boolean> {
+    const maxAgeMs = options?.maxAgeMs ?? DEFAULT_AUTO_SYNC_INTERVAL_MS
+    const nowMs = options?.nowMs ?? Date.now()
+
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      isOfflineMode.value = true
+      return false
+    }
+
+    if (isSyncingOfficial.value) {
+      return false
+    }
+
+    if (sorteosStore.lastSyncAttemptAt > 0 && (nowMs - sorteosStore.lastSyncAttemptAt) < maxAgeMs) {
+      return false
+    }
+
+    await syncOfficialResults(options?.feedUrl)
+    return true
   }
 
   const officialFeedByGame = computed<Record<JuegoComprobable, Sorteo[]>>(() => {
@@ -500,6 +534,7 @@ export function useTicketVerification(options: VerificationOptions = {}) {
     expiringSoonPrizes,
     initialize,
     syncOfficialResults,
+    syncOfficialResultsIfStale,
     saveDrawResult,
     importDrawsFromJson,
     confirmProposal,

@@ -280,7 +280,8 @@ const resolverUrlResultados = (feedUrl?: string): string => {
 export async function loadSelaeResultsFeed(feedUrl?: string): Promise<ParsedSelaeFeed> {
   const url = resolverUrlResultados(feedUrl)
   const response = await fetch(url, {
-    headers: { Accept: 'application/json' }
+    headers: { Accept: 'application/json' },
+    cache: 'no-cache'
   })
   if (!response.ok) {
     throw new Error(`Error HTTP ${response.status} al cargar ${url}`)
