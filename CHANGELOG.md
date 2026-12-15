@@ -1,3 +1,10 @@
+# [1.6.0](https://github.com/Redneck-Vibecoding/Loterias-PWA/compare/v1.5.0...v1.6.0) (2026-12-15)
+
+
+### Features
+
+* **sync:** add shared lottery ticket synchronization via Google Drive ([6c592ec](https://github.com/Redneck-Vibecoding/Loterias-PWA/commit/6c592ecb07c64df8ed84c1d784199f006cf20cf2))
+
 # [1.5.0](https://github.com/Redneck-Vibecoding/Loterias-PWA/compare/v1.4.0...v1.5.0) (2026-12-15)
 
 
