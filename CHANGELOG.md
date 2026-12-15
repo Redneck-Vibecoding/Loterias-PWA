@@ -1,3 +1,10 @@
+## [1.6.1](https://github.com/Redneck-Vibecoding/Loterias-PWA/compare/v1.6.0...v1.6.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **tickets:** remove sample tickets data and start with a clean state ([845b156](https://github.com/Redneck-Vibecoding/Loterias-PWA/commit/845b15677aece97cb6f756cd0df3a699b7b090e4))
+
 # [1.6.0](https://github.com/Redneck-Vibecoding/Loterias-PWA/compare/v1.5.0...v1.6.0) (2026-12-15)
 
 
