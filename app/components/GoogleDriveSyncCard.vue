@@ -11,7 +11,9 @@ const {
   isSyncing,
   isDiscovering,
   isInviting,
+  isPickingFile,
   needsReconnect,
+  needsPickerAuthorization,
   hasPendingLocalChanges,
   lastError,
   lastSummary,
@@ -21,16 +23,20 @@ const {
   isConnected,
   syncSettings,
   builtInClientId,
+  builtInApiKey,
   isConfigured,
+  isPickerConfigured,
   isLinked,
   sharedTicketCount,
   driveFileWebUrl,
   restoreSession,
   saveClientId,
+  saveApiKey,
   setIncludePhotos,
   connectGoogle,
   disconnectGoogle,
   createAndLinkSharedFile,
+  pickAndLinkSharedFile,
   discoverSharedFiles,
   linkSharedFile,
   unlinkSharedFile,
@@ -46,6 +52,8 @@ const {
 // Local UI form and interaction state
 const clientIdInput = ref('')
 const showCustomClientId = ref(false)
+const apiKeyInput = ref('')
+const showCustomApiKey = ref(false)
 const manualFileInput = ref('')
 const inviteEmailInput = ref('')
 const isCreatingFile = ref(false)
@@ -61,6 +69,14 @@ watch(
   () => syncSettings.value.clientId,
   (nextClientId) => {
     clientIdInput.value = nextClientId || ''
+  },
+  { immediate: true }
+)
+
+watch(
+  () => syncSettings.value.apiKey,
+  (nextApiKey) => {
+    apiKeyInput.value = nextApiKey || ''
   },
   { immediate: true }
 )
@@ -227,14 +243,52 @@ const handleClearCustomClientId = async () => {
   })
 }
 
+const handleSaveApiKey = async () => {
+  const trimmed = apiKeyInput.value.trim()
+  const ok = await saveApiKey(trimmed)
+  if (!ok) {
+    toast.add({
+      title: 'API Key no válida',
+      description: lastError.value || 'La API Key de Google Picker no tiene un formato válido.',
+      color: 'error',
+      icon: 'i-heroicons-exclamation-triangle'
+    })
+    return
+  }
+
+  toast.add({
+    title: trimmed ? 'API Key guardada' : 'API Key borrada',
+    description: trimmed
+      ? 'Google Picker está listo para seleccionar y autorizar archivos compartidos.'
+      : (builtInApiKey.value
+          ? 'Se usará la Google Picker API Key configurada en la aplicación.'
+          : 'Se ha eliminado la API Key de Google Picker de este dispositivo.'),
+    color: 'success',
+    icon: 'i-heroicons-check-circle'
+  })
+}
+
+const handleClearCustomApiKey = async () => {
+  apiKeyInput.value = ''
+  await saveApiKey('')
+  showCustomApiKey.value = false
+  toast.add({
+    title: 'API Key restablecida',
+    description: 'Se vuelve a usar la Google Picker API Key configurada en la aplicación.',
+    color: 'info'
+  })
+}
+
 const handleSyncNow = async (interactiveAuth = true) => {
   const summary = await syncNow({ interactiveAuth })
   if (!summary) {
     toast.add({
-      title: 'Error al sincronizar',
+      title: needsPickerAuthorization.value
+        ? 'Autorización necesaria con Google Picker'
+        : 'Error al sincronizar',
       description: lastError.value || 'No se pudo sincronizar con Google Drive.',
-      color: 'error',
-      icon: 'i-heroicons-exclamation-triangle'
+      color: needsPickerAuthorization.value ? 'warning' : 'error',
+      icon: needsPickerAuthorization.value ? 'i-heroicons-folder-open' : 'i-heroicons-exclamation-triangle'
     })
     return
   }
@@ -318,6 +372,34 @@ const handleCreateSharedFile = async () => {
   }
 }
 
+const handlePickSharedFile = async () => {
+  if (isPickingFile.value) return
+  const linked = await pickAndLinkSharedFile()
+  if (!linked) {
+    if (lastError.value) {
+      toast.add({
+        title: 'No se pudo vincular el archivo',
+        description: lastError.value,
+        color: 'error',
+        icon: 'i-heroicons-exclamation-triangle'
+      })
+    }
+    return
+  }
+
+  inviteBannerVisible.value = false
+  const syncSummary = lastSummary.value
+  const formatted = syncSummary ? formatSyncSummaryDescription(syncSummary) : null
+  toast.add({
+    title: 'Archivo autorizado y vinculado',
+    description: formatted ? formatted.description : 'Archivo compartido vinculado y sincronizado correctamente.',
+    color: 'success',
+    icon: 'i-heroicons-check-circle'
+  })
+
+  void refreshCollaborators()
+}
+
 const handleDiscoverFiles = async () => {
   hasDiscoveredOnce.value = true
   const files = await discoverSharedFiles()
@@ -333,8 +415,8 @@ const handleDiscoverFiles = async () => {
 
   if (files.length === 0) {
     toast.add({
-      title: 'Sin archivos encontrados',
-      description: 'No se encontraron archivos compartidos de LotoControl en tu Google Drive.',
+      title: 'Sin archivos ya autorizados',
+      description: 'No se encontraron archivos de LotoControl ya autorizados. Usa Google Picker para elegir un archivo compartido contigo.',
       color: 'neutral'
     })
   }
@@ -658,7 +740,7 @@ const handleUnlinkFile = async () => {
 
     <!-- Post-Acceptance Reminder Banner -->
     <UAlert
-      v-if="inviteBannerVisible && !pendingInvite"
+      v-if="inviteBannerVisible && !pendingInvite && !needsPickerAuthorization"
       color="info"
       variant="soft"
       icon="i-heroicons-user-group"
@@ -678,8 +760,17 @@ const handleUnlinkFile = async () => {
       :description="lastError"
     />
 
-    <!-- 1. GOOGLE OAUTH CLIENT ID CONFIG -->
+    <!-- 1. GOOGLE OAUTH & PICKER CONFIG -->
     <div class="p-4 rounded-2xl bg-gray-50 dark:bg-gray-800/40 border border-gray-200 dark:border-gray-800 space-y-3">
+      <!-- Minimum-Privilege drive.file Shield Note -->
+      <div class="flex items-start gap-2 p-2.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-200/80 dark:border-emerald-900/60 text-[11px] text-emerald-900 dark:text-emerald-200 leading-relaxed">
+        <UIcon name="i-heroicons-shield-check" class="size-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+        <span>
+          <strong>Permiso mínimo seguro (<code class="font-mono text-[10px]">drive.file</code>):</strong>
+          LotoControl solo accede a los archivos creados por la app o elegidos en Google Picker; nunca al resto de tu Drive.
+        </span>
+      </div>
+
       <!-- Built-in Client ID present -->
       <template v-if="builtInClientId">
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -711,6 +802,7 @@ const handleUnlinkFile = async () => {
               type="text"
               placeholder="1234567890-xxxx.apps.googleusercontent.com"
               class="flex-1 px-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-xs font-mono text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
+              @keyup.enter="handleSaveClientId"
             >
             <div class="flex items-center gap-2 shrink-0">
               <UButton
@@ -746,6 +838,7 @@ const handleUnlinkFile = async () => {
               type="text"
               placeholder="1234567890-xxxx.apps.googleusercontent.com"
               class="flex-1 px-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-xs font-mono text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
+              @keyup.enter="handleSaveClientId"
             >
             <UButton
               color="primary"
@@ -762,30 +855,120 @@ const handleUnlinkFile = async () => {
         </div>
       </template>
 
-      <!-- Collapsible 4-Step Google Cloud Setup Guide -->
+      <!-- Google Picker API Key Config -->
+      <div class="pt-3 border-t border-gray-200/80 dark:border-gray-700/80 space-y-2">
+        <!-- Built-in API Key present -->
+        <template v-if="builtInApiKey">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+              <UIcon name="i-heroicons-shield-check" class="size-4 shrink-0" />
+              <span>Google Picker API Key configurada en la aplicación</span>
+            </div>
+
+            <button
+              type="button"
+              class="text-[11px] font-semibold text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 inline-flex items-center gap-1 cursor-pointer"
+              @click="showCustomApiKey = !showCustomApiKey"
+            >
+              <span>Usar API Key propia (avanzado)</span>
+              <UIcon
+                :name="showCustomApiKey ? 'i-heroicons-chevron-up' : 'i-heroicons-chevron-down'"
+                class="size-3.5"
+              />
+            </button>
+          </div>
+
+          <div v-if="showCustomApiKey" class="pt-2 border-t border-gray-200 dark:border-gray-700 space-y-2">
+            <label class="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase tracking-wide">
+              Google Picker API Key personalizada
+            </label>
+            <div class="flex flex-col sm:flex-row gap-2">
+              <input
+                v-model="apiKeyInput"
+                type="text"
+                placeholder="AIza..."
+                class="flex-1 px-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-xs font-mono text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
+                @keyup.enter="handleSaveApiKey"
+              >
+              <div class="flex items-center gap-2 shrink-0">
+                <UButton
+                  color="primary"
+                  variant="subtle"
+                  size="sm"
+                  icon="i-heroicons-check"
+                  label="Guardar API Key"
+                  @click="handleSaveApiKey"
+                />
+                <UButton
+                  v-if="syncSettings.apiKey"
+                  color="neutral"
+                  variant="ghost"
+                  size="sm"
+                  label="Usar la de la app"
+                  @click="handleClearCustomApiKey"
+                />
+              </div>
+            </div>
+          </div>
+        </template>
+
+        <!-- No Built-in API Key: manual config input -->
+        <template v-else>
+          <div class="space-y-1.5">
+            <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wide">
+              Google Picker API Key
+            </label>
+            <div class="flex flex-col sm:flex-row gap-2">
+              <input
+                v-model="apiKeyInput"
+                type="text"
+                placeholder="AIza..."
+                class="flex-1 px-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-xs font-mono text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
+                @keyup.enter="handleSaveApiKey"
+              >
+              <UButton
+                color="primary"
+                size="sm"
+                icon="i-heroicons-check"
+                label="Guardar API Key"
+                class="shrink-0"
+                @click="handleSaveApiKey"
+              />
+            </div>
+            <p class="text-[11px] text-gray-500 dark:text-gray-400">
+              Opcional para el Usuario A (creador del archivo) y necesaria para que el Usuario B elija y autorice un archivo compartido bajo <code class="font-mono text-[10px]">drive.file</code>. También puedes definirla en la variable <code class="font-mono text-[10px]">NUXT_PUBLIC_GOOGLE_API_KEY</code>.
+            </p>
+          </div>
+        </template>
+      </div>
+
+      <!-- Collapsible 5-Step Google Cloud Setup Guide -->
       <details class="group pt-1 border-t border-gray-200/80 dark:border-gray-700/80">
         <summary class="list-none flex items-center justify-between gap-2 text-xs font-bold text-brand-700 dark:text-brand-300 cursor-pointer py-1 select-none">
           <span class="inline-flex items-center gap-1.5">
             <UIcon name="i-heroicons-information-circle" class="size-4 shrink-0" />
-            Guía rápida de configuración en Google Cloud (4 pasos)
+            Guía rápida de configuración en Google Cloud (5 pasos)
           </span>
           <UIcon name="i-heroicons-chevron-down" class="size-4 shrink-0 transition-transform group-open:rotate-180" />
         </summary>
 
         <ol class="mt-2.5 space-y-2 text-xs text-gray-600 dark:text-gray-300 list-decimal list-inside leading-relaxed">
           <li>
-            Crea un proyecto gratuito en <strong>Google Cloud Console</strong> y activa la <strong>Google Drive API</strong>.
+            Crea un proyecto gratuito en <strong>Google Cloud Console</strong> y activa <strong>Google Drive API</strong> y <strong>Google Picker API</strong>.
           </li>
           <li>
-            En <em>Pantalla de consentimiento OAuth</em>, déjala en modo <strong>Pruebas (Testing)</strong> y añade los correos Gmail de los usuarios del grupo en <strong>Usuarios de prueba</strong> (hasta 100 cuentas, sin necesidad de verificación de Google).
+            En <em>Pantalla de consentimiento OAuth</em>, elige tipo <strong>Externo</strong>, déjala en modo <strong>Pruebas (Testing)</strong> y añade los correos Gmail del grupo en <strong>Usuarios de prueba</strong> (hasta 100 cuentas, sin verificación de Google).
           </li>
           <li>
             En <em>Credenciales</em>, crea un <strong>ID de cliente de OAuth 2.0 (Aplicación web)</strong> y añade como <em>Origen de JavaScript autorizado</em> únicamente tu origen de producción:
             <code class="px-1.5 py-0.5 rounded bg-gray-200/70 dark:bg-gray-800 font-mono text-[11px]">https://redneck-vibecoding.github.io</code>.
-            <strong>No añadas <code class="px-1.5 py-0.5 rounded bg-gray-200/70 dark:bg-gray-800 font-mono text-[11px]">http://localhost:3000</code> a tu Client ID de producción</strong>; si pruebas en local, usa un Client ID independiente para desarrollo.
+            <strong>No añadas <code class="px-1.5 py-0.5 rounded bg-gray-200/70 dark:bg-gray-800 font-mono text-[11px]">http://localhost:3000</code> a tus credenciales de producción</strong>; si pruebas en local, usa un Client ID independiente para desarrollo.
           </li>
           <li>
-            Pega el <strong>Client ID</strong> arriba (o configúralo en la variable <code class="px-1.5 py-0.5 rounded bg-gray-200/70 dark:bg-gray-800 font-mono text-[11px]">NUXT_PUBLIC_GOOGLE_CLIENT_ID</code> del repositorio).
+            En <em>Credenciales</em>, crea una <strong>Clave de API (API Key)</strong>, restríngela por <strong>Referentes HTTP</strong> (<code class="px-1.5 py-0.5 rounded bg-gray-200/70 dark:bg-gray-800 font-mono text-[11px]">https://redneck-vibecoding.github.io/*</code>) y limita las APIs estrictamente a <strong>Google Picker API</strong>.
+          </li>
+          <li>
+            Pega tanto el <strong>Client ID</strong> como la <strong>API Key</strong> arriba (o define <code class="px-1.5 py-0.5 rounded bg-gray-200/70 dark:bg-gray-800 font-mono text-[11px]">NUXT_PUBLIC_GOOGLE_CLIENT_ID</code> y <code class="px-1.5 py-0.5 rounded bg-gray-200/70 dark:bg-gray-800 font-mono text-[11px]">NUXT_PUBLIC_GOOGLE_API_KEY</code> en las variables del repositorio de GitHub).
           </li>
         </ol>
       </details>
@@ -855,12 +1038,12 @@ const handleUnlinkFile = async () => {
           Vincular archivo compartido del grupo
         </h3>
         <p class="text-xs text-gray-600 dark:text-gray-300 mt-0.5">
-          Crea un archivo nuevo en tu Drive si inicias el grupo, o busca uno que hayan compartido contigo.
+          Crea un archivo nuevo en tu Drive si inicias el grupo, o selecciona con Google Picker uno que hayan compartido contigo para autorizarlo una sola vez.
         </p>
       </div>
 
       <!-- Primary Linking Actions -->
-      <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+      <div class="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5">
         <UButton
           color="primary"
           size="sm"
@@ -871,20 +1054,41 @@ const handleUnlinkFile = async () => {
         />
 
         <UButton
+          color="primary"
+          variant="subtle"
+          size="sm"
+          icon="i-heroicons-folder-open"
+          label="Seleccionar archivo con Google Picker"
+          :disabled="!isPickerConfigured"
+          :loading="isPickingFile"
+          @click="handlePickSharedFile"
+        />
+
+        <UButton
           color="neutral"
           variant="outline"
           size="sm"
           icon="i-heroicons-magnifying-glass"
-          label="Buscar archivos compartidos conmigo"
+          label="Buscar archivos ya autorizados"
           :loading="isDiscovering"
           @click="handleDiscoverFiles"
         />
       </div>
 
+      <div class="space-y-1 text-[11px] text-gray-500 dark:text-gray-400">
+        <p v-if="!isPickerConfigured" class="flex items-start gap-1.5 text-amber-700 dark:text-amber-300">
+          <UIcon name="i-heroicons-information-circle" class="size-3.5 shrink-0 mt-0.5" />
+          <span>Configura arriba la Google Picker API Key para habilitar «Seleccionar archivo con Google Picker».</span>
+        </p>
+        <p>
+          Con <code class="font-mono text-[10px]">drive.file</code>, «Buscar archivos ya autorizados» solo muestra archivos creados por LotoControl o ya seleccionados previamente con Google Picker.
+        </p>
+      </div>
+
       <!-- Discovered Shared Files List -->
       <div v-if="discoveredFiles.length > 0" class="space-y-2">
         <p class="text-[11px] font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400">
-          Archivos encontrados en Google Drive ({{ discoveredFiles.length }})
+          Archivos autorizados encontrados en Google Drive ({{ discoveredFiles.length }})
         </p>
 
         <div class="space-y-2">
@@ -934,7 +1138,7 @@ const handleUnlinkFile = async () => {
         v-else-if="hasDiscoveredOnce && !isDiscovering"
         class="text-xs text-gray-500 dark:text-gray-400 italic"
       >
-        No se encontraron archivos compartidos. Pide al propietario que te invite como Editor o pega abajo el enlace del archivo.
+        No se encontraron archivos ya autorizados. Si otro usuario compartió un archivo contigo, usa «Seleccionar archivo con Google Picker» para conceder acceso una sola vez.
       </p>
 
       <!-- Manual File Link / ID Input -->
@@ -1046,6 +1250,46 @@ const handleUnlinkFile = async () => {
           </p>
         </div>
 
+        <!-- One-Time Google Picker Authorization Callout (drive.file) -->
+        <div
+          v-if="needsPickerAuthorization"
+          class="p-3.5 rounded-xl bg-amber-50/90 dark:bg-amber-950/35 border border-amber-300 dark:border-amber-700/80 space-y-2.5"
+        >
+          <div class="flex items-start gap-2.5">
+            <UIcon
+              name="i-heroicons-shield-check"
+              class="size-4 text-amber-700 dark:text-amber-300 shrink-0 mt-0.5"
+            />
+            <div class="min-w-0 space-y-1">
+              <p class="text-xs font-bold text-amber-950 dark:text-amber-100">
+                Autorización única necesaria con Google Picker
+              </p>
+              <p class="text-[11px] text-amber-900/90 dark:text-amber-200/90 leading-relaxed">
+                Con el permiso mínimo seguro <code class="font-mono text-[10px]">drive.file</code>, este dispositivo necesita una selección única en Google Picker para autorizar el acceso al archivo invitado y completar la sincronización.
+              </p>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <UButton
+              color="primary"
+              size="sm"
+              icon="i-heroicons-folder-open"
+              label="Autorizar archivo con Google Picker"
+              :disabled="!isPickerConfigured"
+              :loading="isPickingFile"
+              class="font-bold"
+              @click="handlePickSharedFile"
+            />
+            <span
+              v-if="!isPickerConfigured"
+              class="text-[11px] text-amber-800 dark:text-amber-300"
+            >
+              Configura arriba la Google Picker API Key para habilitar la autorización.
+            </span>
+          </div>
+        </div>
+
         <!-- Reconnect Warning or Last Error -->
         <UAlert
           v-if="needsReconnect && !isConnected"
@@ -1057,7 +1301,7 @@ const handleUnlinkFile = async () => {
         />
 
         <UAlert
-          v-if="lastError"
+          v-if="lastError && !needsPickerAuthorization"
           color="error"
           variant="soft"
           icon="i-heroicons-exclamation-triangle"

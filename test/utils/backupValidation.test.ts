@@ -163,6 +163,8 @@ describe('backupValidation', () => {
   })
 
   describe('sanitizeImportedSettings', () => {
+    const VALID_API_KEY = 'AIzaSyA1b2C3d4E5f6G7h8I9j0K1l2M3n4O5_6-'
+
     it('accepts valid settings and normalizes valid Google Drive sync fields', () => {
       const result = sanitizeImportedSettings({
         monthlyBudget: 120,
@@ -171,6 +173,7 @@ describe('backupValidation', () => {
         googleDriveSync: {
           enabled: true,
           clientId: `  ${VALID_CLIENT_ID}  `,
+          apiKey: `  ${VALID_API_KEY}  `,
           fileId: `https://drive.google.com/file/d/${VALID_FILE_ID}/view?usp=sharing`,
           fileName: 'grupo-loteria.json',
           includePhotos: false
@@ -184,6 +187,7 @@ describe('backupValidation', () => {
         googleDriveSync: {
           enabled: true,
           clientId: VALID_CLIENT_ID,
+          apiKey: VALID_API_KEY,
           fileId: VALID_FILE_ID,
           fileName: 'grupo-loteria.json',
           includePhotos: false
@@ -191,12 +195,13 @@ describe('backupValidation', () => {
       })
     })
 
-    it('clears invalid Google Drive clientId and fileId to empty strings', () => {
+    it('clears invalid Google Drive clientId, apiKey, and fileId to empty strings', () => {
       const result = sanitizeImportedSettings({
         monthlyBudget: 60,
         googleDriveSync: {
           enabled: true,
           clientId: 'https://evil.example/oauth',
+          apiKey: 'not-a-valid-google-api-key',
           fileId: '../../etc/passwd',
           fileName: 'lotocontrol-compartidos.json',
           includePhotos: true
@@ -204,6 +209,7 @@ describe('backupValidation', () => {
       })
 
       expect(result?.googleDriveSync?.clientId).toBe('')
+      expect(result?.googleDriveSync?.apiKey).toBe('')
       expect(result?.googleDriveSync?.fileId).toBe('')
     })
 
@@ -323,6 +329,7 @@ describe('backupValidation', () => {
         googleDriveSync: {
           enabled: true,
           clientId: '',
+          apiKey: '',
           fileId: VALID_FILE_ID,
           fileName: 'lotocontrol-compartidos.json',
           includePhotos: true

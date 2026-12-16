@@ -4,7 +4,8 @@ import { createPinia, setActivePinia, type Pinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   useSharedDriveSync,
-  type GoogleAuthAdapter
+  type GoogleAuthAdapter,
+  type GooglePickerAdapter
 } from '~/composables/useSharedDriveSync'
 import { useDriveSyncStore } from '~/stores/driveSync'
 import { useLotteryStore, type LotteryTicket } from '~/stores/lottery'
@@ -14,6 +15,7 @@ import {
   resetAppDatabaseConnection
 } from '~/utils/appDatabase'
 import {
+  GOOGLE_DRIVE_OAUTH_SCOPES,
   GOOGLE_SESSION_STORAGE_KEY,
   clearLegacyGoogleSessionStorage
 } from '~/utils/googleAuth'
@@ -41,6 +43,9 @@ interface MockDriveFileRecord {
 class MockGoogleDriveBackend {
   files = new Map<string, MockDriveFileRecord>()
   validTokens = new Map<string, { email: string, name: string }>()
+  authorizedFilesByEmail = new Map<string, Set<string>>()
+  enforceDriveFileScope = false
+  driveFileDeniedStatus: 404 | 403 = 404
   onBeforeVersionCheck?: (fileId: string, token: string) => void
   private nextFileSeq = 1
   private nextPermSeq = 1
@@ -51,6 +56,18 @@ class MockGoogleDriveBackend {
 
   expireToken(token: string) {
     this.validTokens.delete(token)
+  }
+
+  authorizeFileForUser(email: string, fileId: string) {
+    const key = email.toLowerCase()
+    const set = this.authorizedFilesByEmail.get(key) ?? new Set<string>()
+    set.add(fileId)
+    this.authorizedFilesByEmail.set(key, set)
+  }
+
+  private isFileAuthorizedForApp(email: string, fileId: string): boolean {
+    if (!this.enforceDriveFileScope) return true
+    return this.authorizedFilesByEmail.get(email.toLowerCase())?.has(fileId) ?? false
   }
 
   private createResponse(body: unknown, status = 200): Response {
@@ -120,6 +137,7 @@ class MockGoogleDriveBackend {
           ]
         }
         this.files.set(id, record)
+        this.authorizeFileForUser(user.email, id)
         return this.createResponse({
           id: record.id,
           name: record.name,
@@ -135,6 +153,7 @@ class MockGoogleDriveBackend {
         const accessible = Array.from(this.files.values()).filter(file =>
           !file.trashed
           && file.permissions.some(p => p.emailAddress?.toLowerCase() === user.email.toLowerCase())
+          && this.isFileAuthorizedForApp(user.email, file.id)
         )
         return this.createResponse({
           files: accessible.map(file => ({
@@ -179,6 +198,9 @@ class MockGoogleDriveBackend {
       if (method === 'PATCH' && patchMatch?.[1]) {
         const file = this.files.get(decodeURIComponent(patchMatch[1]))
         if (!file) return this.createResponse({ error: { message: 'File not found' } }, 404)
+        if (!this.isFileAuthorizedForApp(user.email, file.id)) {
+          return this.createResponse({ error: { message: 'App not authorized for file' } }, this.driveFileDeniedStatus)
+        }
 
         const canEdit = file.permissions.some(
           p => p.emailAddress?.toLowerCase() === user.email.toLowerCase() && (p.role === 'owner' || p.role === 'writer')
@@ -210,6 +232,12 @@ class MockGoogleDriveBackend {
           p => p.emailAddress?.toLowerCase() === user.email.toLowerCase()
         )
         if (!hasAccess) return this.createResponse({ error: { message: 'Forbidden' } }, 403)
+        if (!this.isFileAuthorizedForApp(user.email, file.id)) {
+          return this.createResponse(
+            { error: { message: 'File not authorized for app under drive.file' } },
+            this.driveFileDeniedStatus
+          )
+        }
 
         if (url.searchParams.get('alt') === 'media') {
           return this.createResponse(file.content)
@@ -243,6 +271,8 @@ const TEST_ALICE_CLIENT_ID = '1234567890-alice.apps.googleusercontent.com'
 const TEST_BUILTIN_CLIENT_ID = '1234567890-builtin.apps.googleusercontent.com'
 const TEST_CUSTOM_CLIENT_ID = '1234567890-custom.apps.googleusercontent.com'
 const TEST_OTHER_CLIENT_ID = '9876543210-other.apps.googleusercontent.com'
+const TEST_BUILTIN_API_KEY = 'AIzaSyBuiltIn1234567890abcdefghijkLMNOP'
+const TEST_CUSTOM_API_KEY = 'AIzaSyCustom9876543210zyxwvutsrqpoLMNOP'
 
 interface SimulatedUserDevice {
   name: string
@@ -277,7 +307,11 @@ const createSimulatedDevice = (
 const createDeviceSync = (
   backend: MockGoogleDriveBackend,
   device: SimulatedUserDevice,
-  overrides?: { builtInClientIdOverride?: string }
+  overrides?: {
+    builtInClientIdOverride?: string
+    builtInApiKeyOverride?: string
+    pickerAdapter?: Partial<GooglePickerAdapter>
+  }
 ) => {
   const authAdapter: GoogleAuthAdapter = {
     clearLegacyGoogleSessionStorage: () => {
@@ -299,7 +333,9 @@ const createDeviceSync = (
   return useSharedDriveSync({
     fetchImpl: backend.createFetch(),
     authAdapter,
-    builtInClientIdOverride: overrides?.builtInClientIdOverride ?? ''
+    pickerAdapter: overrides?.pickerAdapter,
+    builtInClientIdOverride: overrides?.builtInClientIdOverride ?? '',
+    builtInApiKeyOverride: overrides?.builtInApiKeyOverride ?? ''
   })
 }
 
@@ -926,6 +962,246 @@ describe('useSharedDriveSync two-user E2E sync', () => {
       expect(saved.ticket.ticketPhoto).toBeUndefined()
       expect(saved.ticket.ticketPhotoId).toBeUndefined()
       expect(await getLotteryAttachment(buildLotteryAttachmentId('unsafe-local-1'))).toBeNull()
+    })
+  })
+
+  it('requests least-privilege drive.file OAuth scope rather than full drive access', () => {
+    const scopes = GOOGLE_DRIVE_OAUTH_SCOPES.split(/\s+/)
+    expect(scopes).toContain('https://www.googleapis.com/auth/drive.file')
+    expect(scopes).not.toContain('https://www.googleapis.com/auth/drive')
+  })
+
+  it('validates API key in saveApiKey, applies builtInApiKey precedence, and computes isPickerConfigured', async () => {
+    await alice.run(async () => {
+      const settingsStore = useSettingsStore()
+      const sync = createDeviceSync(backend, alice, {
+        builtInClientIdOverride: TEST_BUILTIN_CLIENT_ID,
+        builtInApiKeyOverride: TEST_BUILTIN_API_KEY
+      })
+
+      expect(sync.builtInApiKey.value).toBe(TEST_BUILTIN_API_KEY)
+      expect(sync.effectiveApiKey.value).toBe(TEST_BUILTIN_API_KEY)
+      expect(sync.isPickerConfigured.value).toBe(true)
+
+      // Invalid API key is rejected with Spanish error and leaves saved apiKey untouched
+      expect(await sync.saveApiKey('invalid-key')).toBe(false)
+      expect(sync.lastError.value).toBe(
+        'La API Key de Google Picker no es válida. Debe empezar por AIza.'
+      )
+      expect(settingsStore.googleDriveSync.apiKey).toBe('')
+      expect(sync.effectiveApiKey.value).toBe(TEST_BUILTIN_API_KEY)
+
+      // Custom valid API key overrides built-in API key
+      expect(await sync.saveApiKey(`  ${TEST_CUSTOM_API_KEY}  `)).toBe(true)
+      expect(sync.lastError.value).toBeNull()
+      expect(settingsStore.googleDriveSync.apiKey).toBe(TEST_CUSTOM_API_KEY)
+      expect(sync.effectiveApiKey.value).toBe(TEST_CUSTOM_API_KEY)
+      expect(sync.isPickerConfigured.value).toBe(true)
+
+      // Clearing custom API key falls back to built-in API key
+      expect(await sync.saveApiKey('   ')).toBe(true)
+      expect(settingsStore.googleDriveSync.apiKey).toBe('')
+      expect(sync.effectiveApiKey.value).toBe(TEST_BUILTIN_API_KEY)
+
+      // Without built-in API key or valid Client ID, isPickerConfigured is false
+      const unconfiguredSync = createDeviceSync(backend, alice, {
+        builtInClientIdOverride: '',
+        builtInApiKeyOverride: ''
+      })
+      expect(unconfiguredSync.isPickerConfigured.value).toBe(false)
+      expect(await unconfiguredSync.pickAndLinkSharedFile()).toBe(false)
+      expect(unconfiguredSync.lastError.value).toContain('API Key')
+
+      expect(await unconfiguredSync.saveApiKey(TEST_CUSTOM_API_KEY)).toBe(true)
+      expect(unconfiguredSync.isPickerConfigured.value).toBe(false)
+      expect(await unconfiguredSync.pickAndLinkSharedFile()).toBe(false)
+      expect(unconfiguredSync.lastError.value).toContain('Client ID')
+
+      expect(await unconfiguredSync.saveClientId(TEST_ALICE_CLIENT_ID)).toBe(true)
+      expect(unconfiguredSync.isPickerConfigured.value).toBe(true)
+    })
+  })
+
+  it('picks and links User A shared file via Google Picker under drive.file scope and handles Picker cancel cleanly', async () => {
+    backend.enforceDriveFileScope = true
+    let createdFileId = ''
+
+    await alice.run(async () => {
+      const lotteryStore = useLotteryStore()
+      lotteryStore.isLoaded = true
+      const sync = createDeviceSync(backend, alice, {
+        builtInClientIdOverride: TEST_BUILTIN_CLIENT_ID,
+        builtInApiKeyOverride: TEST_BUILTIN_API_KEY
+      })
+
+      await sync.connectGoogle()
+      await lotteryStore.saveTicket(buildTicket({
+        id: 'picked-shared-1',
+        title: 'Boleto autorizado con Picker',
+        shared: true
+      }))
+
+      const meta = await sync.createAndLinkSharedFile()
+      expect(meta).not.toBeNull()
+      createdFileId = meta!.id
+      expect(await sync.inviteCollaborator('bob@example.com')).toBe(true)
+    })
+
+    await bob.run(async () => {
+      const lotteryStore = useLotteryStore()
+      lotteryStore.isLoaded = true
+
+      const openPickerMock = vi.fn<GooglePickerAdapter['openGoogleDriveFilePicker']>()
+      const sync = createDeviceSync(backend, bob, {
+        builtInClientIdOverride: TEST_BUILTIN_CLIENT_ID,
+        builtInApiKeyOverride: TEST_BUILTIN_API_KEY,
+        pickerAdapter: {
+          openGoogleDriveFilePicker: openPickerMock
+        }
+      })
+
+      // Under drive.file, discoverSharedFiles does not list files Bob has not picked yet
+      expect(await sync.connectGoogle()).toBe(true)
+      expect(await sync.discoverSharedFiles()).toEqual([])
+
+      // Cancelling Picker returns false with NO error
+      openPickerMock.mockResolvedValueOnce(null)
+      expect(await sync.pickAndLinkSharedFile()).toBe(false)
+      expect(sync.isPickingFile.value).toBe(false)
+      expect(sync.lastError.value).toBeNull()
+      expect(sync.isLinked.value).toBe(false)
+
+      // Picking Alice's file adds it to Bob's drive.file allowlist and syncs shared tickets
+      openPickerMock.mockImplementationOnce(async (opts) => {
+        expect(opts).toEqual({
+          accessToken: bob.token,
+          apiKey: TEST_BUILTIN_API_KEY,
+          appId: '1234567890'
+        })
+        backend.authorizeFileForUser(bob.email, createdFileId)
+        return {
+          id: createdFileId,
+          name: SHARED_SYNC_FILE_NAME,
+          mimeType: 'application/json'
+        }
+      })
+
+      expect(await sync.pickAndLinkSharedFile()).toBe(true)
+      expect(sync.isPickingFile.value).toBe(false)
+      expect(sync.needsPickerAuthorization.value).toBe(false)
+      expect(sync.isLinked.value).toBe(true)
+      expect(sync.lastError.value).toBeNull()
+      expect(lotteryStore.tickets.map(t => t.id)).toEqual(['picked-shared-1'])
+    })
+  })
+
+  it('sets needsPickerAuthorization on drive.file 404/403 from invite link, ignores trashed/cannotEdit, and recovers via pickAndLinkSharedFile', async () => {
+    backend.enforceDriveFileScope = true
+    let inviteUrl = ''
+    let createdFileId = ''
+
+    await alice.run(async () => {
+      const lotteryStore = useLotteryStore()
+      lotteryStore.isLoaded = true
+      const sync = createDeviceSync(backend, alice, {
+        builtInClientIdOverride: TEST_BUILTIN_CLIENT_ID,
+        builtInApiKeyOverride: TEST_BUILTIN_API_KEY
+      })
+
+      await sync.connectGoogle()
+      await lotteryStore.saveTicket(buildTicket({
+        id: 'invite-drive-file-1',
+        title: 'Décimo por invitación drive.file',
+        shared: true
+      }))
+
+      const meta = await sync.createAndLinkSharedFile()
+      createdFileId = meta!.id
+      await sync.inviteCollaborator('bob@example.com')
+      inviteUrl = sync.getInviteUrl('https://redneck-vibecoding.github.io/Loterias-PWA/') || ''
+    })
+
+    await bob.run(async () => {
+      const lotteryStore = useLotteryStore()
+      lotteryStore.isLoaded = true
+
+      const openPickerMock = vi.fn<GooglePickerAdapter['openGoogleDriveFilePicker']>(async () => {
+        backend.authorizeFileForUser(bob.email, createdFileId)
+        return {
+          id: createdFileId,
+          name: SHARED_SYNC_FILE_NAME,
+          mimeType: 'application/json'
+        }
+      })
+
+      const sync = createDeviceSync(backend, bob, {
+        builtInClientIdOverride: TEST_BUILTIN_CLIENT_ID,
+        builtInApiKeyOverride: TEST_BUILTIN_API_KEY,
+        pickerAdapter: {
+          openGoogleDriveFilePicker: openPickerMock
+        }
+      })
+
+      // Bob receives and confirms the invite link (?driveFileId=...)
+      const parsedUrl = new URL(inviteUrl)
+      const queryObj = Object.fromEntries(parsedUrl.searchParams.entries())
+      expect(sync.inspectInviteFromQuery(queryObj).found).toBe(true)
+      expect((await sync.confirmPendingInvite()).applied).toBe(true)
+
+      await sync.connectGoogle()
+
+      // First sync fails with HTTP 404 under drive.file -> triggers needsPickerAuthorization
+      backend.driveFileDeniedStatus = 404
+      expect(await sync.syncNow({ interactiveAuth: false })).toBeNull()
+      expect(sync.needsPickerAuthorization.value).toBe(true)
+      expect(sync.lastError.value).toBe(
+        'Con el permiso seguro de solo archivos autorizados (drive.file), selecciona este archivo una vez con Google Picker para conceder acceso a LotoControl.'
+      )
+
+      // Disconnecting clears needsPickerAuthorization
+      await sync.disconnectGoogle()
+      expect(sync.needsPickerAuthorization.value).toBe(false)
+
+      // Reconnect and test HTTP 403 on linkSharedFile -> also triggers needsPickerAuthorization
+      await sync.connectGoogle()
+      backend.driveFileDeniedStatus = 403
+      expect(await sync.linkSharedFile(createdFileId)).toBe(false)
+      expect(sync.needsPickerAuthorization.value).toBe(true)
+      expect(sync.lastError.value).toContain('drive.file')
+
+      // Running pickAndLinkSharedFile authorizes the file, resets needsPickerAuthorization, and syncs!
+      expect(await sync.pickAndLinkSharedFile()).toBe(true)
+      expect(sync.needsPickerAuthorization.value).toBe(false)
+      expect(sync.lastError.value).toBeNull()
+      expect(lotteryStore.tickets.map(t => t.id)).toEqual(['invite-drive-file-1'])
+
+      // Trashed file (HTTP 404 with code 'trashed') must NOT set needsPickerAuthorization
+      const fileRecord = backend.files.get(createdFileId)!
+      fileRecord.trashed = true
+      expect(await sync.syncNow({ interactiveAuth: false })).toBeNull()
+      expect(sync.needsPickerAuthorization.value).toBe(false)
+      expect(sync.lastError.value).toContain('papelera')
+      fileRecord.trashed = false
+
+      // Read-only collaborator (HTTP 403 with code 'cannotEdit') must NOT set needsPickerAuthorization
+      const bobPerm = fileRecord.permissions.find(p => p.emailAddress === bob.email)!
+      bobPerm.role = 'reader'
+      await lotteryStore.saveTicket(buildTicket({
+        id: 'bob-local-shared-write',
+        title: 'Intento de escritura sin permiso',
+        shared: true
+      }))
+      expect(await sync.syncNow({ interactiveAuth: false })).toBeNull()
+      expect(sync.needsPickerAuthorization.value).toBe(false)
+      expect(sync.lastError.value).toContain('lectura')
+
+      // Unlinking also resets needsPickerAuthorization cleanly
+      bobPerm.role = 'writer'
+      backend.authorizedFilesByEmail.get(bob.email)?.delete(createdFileId)
+      expect(await sync.syncNow({ interactiveAuth: false })).toBeNull()
+      expect(sync.needsPickerAuthorization.value).toBe(true)
+      await sync.unlinkSharedFile()
+      expect(sync.needsPickerAuthorization.value).toBe(false)
     })
   })
 })

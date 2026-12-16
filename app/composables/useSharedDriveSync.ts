@@ -32,9 +32,16 @@ import {
   type DriveCollaborator,
   type DriveFileMetadata,
   type DriveFileSummary,
+  type SharedDriveDocument,
   type SharedSyncSummary,
   type SharedTicketPayload
 } from '~/utils/googleDriveSync'
+import {
+  extractGoogleAppIdFromClientId,
+  isValidGoogleApiKey,
+  openGoogleDriveFilePicker,
+  type PickedGoogleDriveFile
+} from '~/utils/googlePicker'
 import { getLotteryAttachment } from '~/utils/lotteryAttachments'
 
 export interface PendingDriveInvite {
@@ -48,6 +55,8 @@ export interface PendingDriveInvite {
 export const DEFAULT_DRIVE_AUTO_SYNC_INTERVAL_MS = 2 * 60 * 1000
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const DRIVE_FILE_PICKER_AUTH_ERROR =
+  'Con el permiso seguro de solo archivos autorizados (drive.file), selecciona este archivo una vez con Google Picker para conceder acceso a LotoControl.'
 
 export interface GoogleAuthAdapter {
   clearLegacyGoogleSessionStorage: typeof clearLegacyGoogleSessionStorage
@@ -56,10 +65,16 @@ export interface GoogleAuthAdapter {
   revokeGoogleAccessToken: typeof revokeGoogleAccessToken
 }
 
+export interface GooglePickerAdapter {
+  openGoogleDriveFilePicker: typeof openGoogleDriveFilePicker
+}
+
 export interface SharedDriveSyncOptions {
   fetchImpl?: typeof fetch
   authAdapter?: Partial<GoogleAuthAdapter>
+  pickerAdapter?: Partial<GooglePickerAdapter>
   builtInClientIdOverride?: string
+  builtInApiKeyOverride?: string
 }
 
 const getErrorMessage = (error: unknown, fallback: string): string => {
@@ -69,6 +84,12 @@ const getErrorMessage = (error: unknown, fallback: string): string => {
   return fallback
 }
 
+const isPickerAuthorizationError = (error: unknown): boolean =>
+  error instanceof GoogleDriveApiError
+  && (error.status === 404 || error.status === 403)
+  && error.code !== 'trashed'
+  && error.code !== 'cannotEdit'
+
 const resolveRuntimeGoogleClientId = (override?: string): string => {
   if (override !== undefined) {
     return override.trim()
@@ -76,6 +97,19 @@ const resolveRuntimeGoogleClientId = (override?: string): string => {
   try {
     const config = useRuntimeConfig()
     const raw = (config?.public as Record<string, unknown> | undefined)?.googleClientId
+    return typeof raw === 'string' ? raw.trim() : ''
+  } catch {
+    return ''
+  }
+}
+
+const resolveRuntimeGoogleApiKey = (override?: string): string => {
+  if (override !== undefined) {
+    return override.trim()
+  }
+  try {
+    const config = useRuntimeConfig()
+    const raw = (config?.public as Record<string, unknown> | undefined)?.googleApiKey
     return typeof raw === 'string' ? raw.trim() : ''
   } catch {
     return ''
@@ -92,7 +126,9 @@ export function useSharedDriveSync(options: SharedDriveSyncOptions = {}) {
     isSyncing,
     isDiscovering,
     isInviting,
+    isPickingFile,
     needsReconnect,
+    needsPickerAuthorization,
     hasPendingLocalChanges,
     lastError,
     lastSummary,
@@ -109,13 +145,23 @@ export function useSharedDriveSync(options: SharedDriveSyncOptions = {}) {
     fetchGoogleUserProfile: options.authAdapter?.fetchGoogleUserProfile ?? fetchGoogleUserProfile,
     revokeGoogleAccessToken: options.authAdapter?.revokeGoogleAccessToken ?? revokeGoogleAccessToken
   }
+  const picker: GooglePickerAdapter = {
+    openGoogleDriveFilePicker: options.pickerAdapter?.openGoogleDriveFilePicker ?? openGoogleDriveFilePicker
+  }
 
   const syncSettings = computed<GoogleDriveSyncSettings>(() => settingsStore.googleDriveSync)
   const builtInClientId = computed<string>(() => resolveRuntimeGoogleClientId(options.builtInClientIdOverride))
   const effectiveClientId = computed<string>(() =>
     syncSettings.value.clientId.trim() || builtInClientId.value
   )
+  const builtInApiKey = computed<string>(() => resolveRuntimeGoogleApiKey(options.builtInApiKeyOverride))
+  const effectiveApiKey = computed<string>(() =>
+    syncSettings.value.apiKey.trim() || builtInApiKey.value
+  )
   const isConfigured = computed<boolean>(() => Boolean(effectiveClientId.value))
+  const isPickerConfigured = computed<boolean>(() =>
+    Boolean(isValidGoogleApiKey(effectiveApiKey.value) && extractGoogleAppIdFromClientId(effectiveClientId.value))
+  )
   const isLinked = computed<boolean>(() => Boolean(syncSettings.value.fileId.trim()))
   const sharedTicketCount = computed<number>(() => lotteryStore.sharedTicketsCount)
   const driveFileWebUrl = computed<string | null>(() =>
@@ -173,6 +219,27 @@ export function useSharedDriveSync(options: SharedDriveSyncOptions = {}) {
 
     await settingsStore.updateGoogleDriveSync({
       clientId: trimmed
+    })
+    return true
+  }
+
+  const saveApiKey = async (apiKey: string): Promise<boolean> => {
+    driveSyncStore.clearError()
+    const trimmed = apiKey.trim()
+    if (!trimmed) {
+      await settingsStore.updateGoogleDriveSync({
+        apiKey: ''
+      })
+      return true
+    }
+
+    if (!isValidGoogleApiKey(trimmed)) {
+      lastError.value = 'La API Key de Google Picker no es válida. Debe empezar por AIza.'
+      return false
+    }
+
+    await settingsStore.updateGoogleDriveSync({
+      apiKey: trimmed
     })
     return true
   }
@@ -239,6 +306,7 @@ export function useSharedDriveSync(options: SharedDriveSyncOptions = {}) {
 
     driveSyncStore.setSession(null)
     needsReconnect.value = false
+    needsPickerAuthorization.value = false
     discoveredFiles.value = []
     collaborators.value = []
     driveSyncStore.clearError()
@@ -336,11 +404,24 @@ export function useSharedDriveSync(options: SharedDriveSyncOptions = {}) {
       const fileId = syncSettings.value.fileId.trim()
 
       for (let attempt = 0; attempt < 2; attempt++) {
-        const { metadata: remoteMeta, document: remoteDoc } = await downloadSharedDriveFile(
-          token,
-          fileId,
-          { fetchImpl }
-        )
+        let remoteMeta: DriveFileMetadata
+        let remoteDoc: SharedDriveDocument
+        try {
+          const downloaded = await downloadSharedDriveFile(
+            token,
+            fileId,
+            { fetchImpl }
+          )
+          remoteMeta = downloaded.metadata
+          remoteDoc = downloaded.document
+        } catch (downloadError) {
+          if (isPickerAuthorizationError(downloadError)) {
+            needsPickerAuthorization.value = true
+            lastError.value = DRIVE_FILE_PICKER_AUTH_ERROR
+            return null
+          }
+          throw downloadError
+        }
 
         if (remoteMeta.permissions) {
           collaborators.value = remoteMeta.permissions
@@ -415,6 +496,7 @@ export function useSharedDriveSync(options: SharedDriveSyncOptions = {}) {
         lastSummary.value = summary
         hasPendingLocalChanges.value = false
         needsReconnect.value = false
+        needsPickerAuthorization.value = false
         return summary
       }
 
@@ -501,12 +583,59 @@ export function useSharedDriveSync(options: SharedDriveSyncOptions = {}) {
       })
 
       collaborators.value = metadata.permissions ?? []
+      needsPickerAuthorization.value = false
       const summary = await syncNow({ interactiveAuth: false })
       return Boolean(summary)
     } catch (error) {
+      if (isPickerAuthorizationError(error)) {
+        needsPickerAuthorization.value = true
+        lastError.value = DRIVE_FILE_PICKER_AUTH_ERROR
+        return false
+      }
       handleDriveError(error, 'No se pudo vincular el archivo compartido de Google Drive.')
       return false
     }
+  }
+
+  const pickAndLinkSharedFile = async (): Promise<boolean> => {
+    if (isPickingFile.value) return false
+    driveSyncStore.clearError()
+
+    if (!isValidGoogleApiKey(effectiveApiKey.value)) {
+      lastError.value = 'Configura una API Key válida de Google Picker antes de seleccionar un archivo.'
+      return false
+    }
+
+    const appId = extractGoogleAppIdFromClientId(effectiveClientId.value)
+    if (!appId) {
+      lastError.value = 'Configura un Google OAuth Client ID válido para usar Google Picker.'
+      return false
+    }
+
+    const token = await ensureAccessToken(true)
+    if (!token) return false
+
+    isPickingFile.value = true
+    let picked: PickedGoogleDriveFile | null
+    try {
+      picked = await picker.openGoogleDriveFilePicker({
+        accessToken: token,
+        apiKey: effectiveApiKey.value,
+        appId
+      })
+    } catch (error) {
+      handleDriveError(error, 'No se pudo abrir Google Picker para seleccionar el archivo compartido.')
+      return false
+    } finally {
+      isPickingFile.value = false
+    }
+
+    if (!picked) {
+      return false
+    }
+
+    needsPickerAuthorization.value = false
+    return await linkSharedFile(picked.id)
   }
 
   const unlinkSharedFile = async (): Promise<void> => {
@@ -521,6 +650,7 @@ export function useSharedDriveSync(options: SharedDriveSyncOptions = {}) {
     lastSummary.value = null
     hasPendingLocalChanges.value = false
     needsReconnect.value = false
+    needsPickerAuthorization.value = false
     driveSyncStore.clearError()
   }
 
@@ -682,7 +812,9 @@ export function useSharedDriveSync(options: SharedDriveSyncOptions = {}) {
     isSyncing,
     isDiscovering,
     isInviting,
+    isPickingFile,
     needsReconnect,
+    needsPickerAuthorization,
     hasPendingLocalChanges,
     lastError,
     lastSummary,
@@ -693,18 +825,23 @@ export function useSharedDriveSync(options: SharedDriveSyncOptions = {}) {
     syncSettings,
     builtInClientId,
     effectiveClientId,
+    builtInApiKey,
+    effectiveApiKey,
     isConfigured,
+    isPickerConfigured,
     isLinked,
     sharedTicketCount,
     driveFileWebUrl,
     restoreSession,
     saveClientId,
+    saveApiKey,
     setIncludePhotos,
     connectGoogle,
     disconnectGoogle,
     createAndLinkSharedFile,
     discoverSharedFiles,
     linkSharedFile,
+    pickAndLinkSharedFile,
     unlinkSharedFile,
     refreshCollaborators,
     inviteCollaborator,

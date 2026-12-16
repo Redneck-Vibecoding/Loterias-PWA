@@ -53,7 +53,8 @@ export default defineNuxtConfig({
     public: {
       appVersion: releaseInfo.version,
       appReleaseDate: releaseInfo.releaseDate,
-      googleClientId: process.env.NUXT_PUBLIC_GOOGLE_CLIENT_ID || ''
+      googleClientId: process.env.NUXT_PUBLIC_GOOGLE_CLIENT_ID || '',
+      googleApiKey: process.env.NUXT_PUBLIC_GOOGLE_API_KEY || ''
     }
   },
   devtools: { enabled: true },
@@ -77,7 +78,7 @@ export default defineNuxtConfig({
         { name: 'msapplication-square310x310logo', content: baseURL + 'mstile-icon-558.png' },
         { name: 'msapplication-wide310x150logo', content: baseURL + 'mstile-icon-558-270.png' },
         { name: 'robots', content: 'noindex, nofollow' },
-        { name: 'referrer', content: 'no-referrer' },
+        { name: 'referrer', content: 'strict-origin-when-cross-origin' },
         ...(process.env.NODE_ENV === 'production'
           ? [{ 'http-equiv': 'Content-Security-Policy', content: contentSecurityPolicy }]
           : [])
@@ -199,6 +200,7 @@ export default defineNuxtConfig({
         'heroicons:arrow-right-on-rectangle',
         'heroicons:lock-closed',
         'heroicons:document-plus',
+        'heroicons:folder-open',
         'heroicons:arrow-top-right-on-square',
         'lucide:chevron-left',
         'lucide:chevron-right',

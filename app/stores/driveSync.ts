@@ -15,7 +15,9 @@ export const useDriveSyncStore = defineStore('driveSync', () => {
   const isSyncing = ref<boolean>(false)
   const isDiscovering = ref<boolean>(false)
   const isInviting = ref<boolean>(false)
+  const isPickingFile = ref<boolean>(false)
   const needsReconnect = ref<boolean>(false)
+  const needsPickerAuthorization = ref<boolean>(false)
   const hasPendingLocalChanges = ref<boolean>(false)
   const lastError = ref<string | null>(null)
   const lastSummary = ref<SharedSyncSummary | null>(null)
@@ -50,7 +52,9 @@ export const useDriveSyncStore = defineStore('driveSync', () => {
     isSyncing,
     isDiscovering,
     isInviting,
+    isPickingFile,
     needsReconnect,
+    needsPickerAuthorization,
     hasPendingLocalChanges,
     lastError,
     lastSummary,

@@ -1,6 +1,7 @@
 import type { LotteryTicket } from '~/stores/lottery'
 import { normalizeGoogleDriveSyncSettings, type SettingsState } from '~/stores/settings'
 import { extractGoogleDriveFileId, isValidGoogleClientId } from '~/utils/googleDriveSync'
+import { isValidGoogleApiKey } from '~/utils/googlePicker'
 import type { LotteryOrganization, LotteryStatus } from '~/utils/lotteryGames'
 import { sanitizeRasterImageDataUrl } from '~/utils/safeDataUrl'
 
@@ -239,6 +240,9 @@ export const sanitizeImportedSettings = (raw: unknown): Partial<SettingsState> |
     const validClientId = isValidGoogleClientId(normalized.clientId)
       ? normalized.clientId.trim()
       : ''
+    const validApiKey = isValidGoogleApiKey(normalized.apiKey)
+      ? normalized.apiKey.trim()
+      : ''
     const validFileId = normalized.fileId
       ? (extractGoogleDriveFileId(normalized.fileId) ?? '')
       : ''
@@ -246,6 +250,7 @@ export const sanitizeImportedSettings = (raw: unknown): Partial<SettingsState> |
     sanitized.googleDriveSync = {
       ...normalized,
       clientId: validClientId,
+      apiKey: validApiKey,
       fileId: validFileId,
       fileName: normalized.fileName.trim()
     }

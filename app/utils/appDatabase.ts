@@ -9,6 +9,7 @@ export interface SharedTicketTombstone {
 export interface GoogleDriveSyncSettings {
   enabled: boolean
   clientId: string
+  apiKey: string
   fileId: string
   fileName: string
   includePhotos: boolean

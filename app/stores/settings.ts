@@ -9,6 +9,7 @@ import type { LotteryOrganization } from '~/utils/lotteryGames'
 export const DEFAULT_GOOGLE_DRIVE_SYNC_SETTINGS: GoogleDriveSyncSettings = {
   enabled: false,
   clientId: '',
+  apiKey: '',
   fileId: '',
   fileName: 'lotocontrol-compartidos.json',
   includePhotos: true
@@ -24,6 +25,7 @@ export const normalizeGoogleDriveSyncSettings = (raw?: unknown): GoogleDriveSync
     ...DEFAULT_GOOGLE_DRIVE_SYNC_SETTINGS,
     enabled: typeof source.enabled === 'boolean' ? source.enabled : DEFAULT_GOOGLE_DRIVE_SYNC_SETTINGS.enabled,
     clientId: typeof source.clientId === 'string' ? source.clientId : DEFAULT_GOOGLE_DRIVE_SYNC_SETTINGS.clientId,
+    apiKey: typeof source.apiKey === 'string' ? source.apiKey : DEFAULT_GOOGLE_DRIVE_SYNC_SETTINGS.apiKey,
     fileId: typeof source.fileId === 'string' ? source.fileId : DEFAULT_GOOGLE_DRIVE_SYNC_SETTINGS.fileId,
     fileName: typeof source.fileName === 'string' && source.fileName.trim()
       ? source.fileName
