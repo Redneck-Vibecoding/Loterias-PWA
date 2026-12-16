@@ -6,18 +6,25 @@ import {
   useSharedDriveSync,
   type GoogleAuthAdapter
 } from '~/composables/useSharedDriveSync'
+import { useDriveSyncStore } from '~/stores/driveSync'
 import { useLotteryStore, type LotteryTicket } from '~/stores/lottery'
 import { useSettingsStore } from '~/stores/settings'
 import {
   getTickets as getPersistedTickets,
   resetAppDatabaseConnection
 } from '~/utils/appDatabase'
-import type { GoogleAuthSession } from '~/utils/googleAuth'
+import {
+  GOOGLE_SESSION_STORAGE_KEY,
+  clearLegacyGoogleSessionStorage
+} from '~/utils/googleAuth'
 import {
   SHARED_SYNC_FILE_NAME,
   type DriveCollaborator
 } from '~/utils/googleDriveSync'
-import { getLotteryAttachment } from '~/utils/lotteryAttachments'
+import {
+  buildLotteryAttachmentId,
+  getLotteryAttachment
+} from '~/utils/lotteryAttachments'
 
 interface MockDriveFileRecord {
   id: string
@@ -232,13 +239,17 @@ class MockGoogleDriveBackend {
   }
 }
 
+const TEST_ALICE_CLIENT_ID = '1234567890-alice.apps.googleusercontent.com'
+const TEST_BUILTIN_CLIENT_ID = '1234567890-builtin.apps.googleusercontent.com'
+const TEST_CUSTOM_CLIENT_ID = '1234567890-custom.apps.googleusercontent.com'
+const TEST_OTHER_CLIENT_ID = '9876543210-other.apps.googleusercontent.com'
+
 interface SimulatedUserDevice {
   name: string
   email: string
   token: string
   pinia: Pinia
   idb: IDBFactory
-  storedSession: GoogleAuthSession | null
   run: <T>(fn: () => Promise<T> | T) => Promise<T>
 }
 
@@ -253,7 +264,6 @@ const createSimulatedDevice = (
     token: params.token,
     pinia: createPinia(),
     idb: new IDBFactory(),
-    storedSession: null,
     async run<T>(fn: () => Promise<T> | T): Promise<T> {
       setActivePinia(device.pinia)
       vi.stubGlobal('indexedDB', device.idb)
@@ -270,9 +280,8 @@ const createDeviceSync = (
   overrides?: { builtInClientIdOverride?: string }
 ) => {
   const authAdapter: GoogleAuthAdapter = {
-    getStoredGoogleSession: () => device.storedSession,
-    saveStoredGoogleSession: (session) => {
-      device.storedSession = session
+    clearLegacyGoogleSessionStorage: () => {
+      clearLegacyGoogleSessionStorage()
     },
     requestGoogleAccessToken: async () => ({
       accessToken: device.token,
@@ -283,7 +292,7 @@ const createDeviceSync = (
       name: device.name
     }),
     revokeGoogleAccessToken: async () => {
-      device.storedSession = null
+      clearLegacyGoogleSessionStorage()
     }
   }
 
@@ -318,6 +327,7 @@ describe('useSharedDriveSync two-user E2E sync', () => {
   let bob: SimulatedUserDevice
 
   beforeEach(() => {
+    sessionStorage.clear()
     backend = new MockGoogleDriveBackend()
     alice = createSimulatedDevice(backend, {
       name: 'Alice',
@@ -332,6 +342,7 @@ describe('useSharedDriveSync two-user E2E sync', () => {
   })
 
   afterEach(() => {
+    sessionStorage.clear()
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
   })
@@ -346,7 +357,7 @@ describe('useSharedDriveSync two-user E2E sync', () => {
       lotteryStore.isLoaded = true
       const sync = createDeviceSync(backend, alice)
 
-      await sync.saveClientId('alice-client.apps.googleusercontent.com')
+      expect(await sync.saveClientId(TEST_ALICE_CLIENT_ID)).toBe(true)
       expect(sync.isConfigured.value).toBe(true)
       expect(await sync.connectGoogle()).toBe(true)
 
@@ -385,7 +396,7 @@ describe('useSharedDriveSync two-user E2E sync', () => {
       const lotteryStore = useLotteryStore()
       lotteryStore.isLoaded = true
       const sync = createDeviceSync(backend, bob, {
-        builtInClientIdOverride: 'builtin-client.apps.googleusercontent.com'
+        builtInClientIdOverride: TEST_BUILTIN_CLIENT_ID
       })
 
       await lotteryStore.saveTicket(buildTicket({
@@ -428,7 +439,7 @@ describe('useSharedDriveSync two-user E2E sync', () => {
     await alice.run(async () => {
       const lotteryStore = useLotteryStore()
       lotteryStore.isLoaded = true
-      const sync = createDeviceSync(backend, alice, { builtInClientIdOverride: 'cid' })
+      const sync = createDeviceSync(backend, alice, { builtInClientIdOverride: TEST_BUILTIN_CLIENT_ID })
       await sync.connectGoogle()
 
       await lotteryStore.saveTicket(buildTicket({ id: 'shared-a', title: 'Boleto A', shared: true }))
@@ -443,7 +454,7 @@ describe('useSharedDriveSync two-user E2E sync', () => {
     await bob.run(async () => {
       const lotteryStore = useLotteryStore()
       lotteryStore.isLoaded = true
-      const sync = createDeviceSync(backend, bob, { builtInClientIdOverride: 'cid' })
+      const sync = createDeviceSync(backend, bob, { builtInClientIdOverride: TEST_BUILTIN_CLIENT_ID })
       await sync.connectGoogle()
       await sync.linkSharedFile(fileId)
 
@@ -465,7 +476,7 @@ describe('useSharedDriveSync two-user E2E sync', () => {
     // Alice syncs: receives won/collected on shared-a, loses unshared shared-b, then deletes shared-a
     await alice.run(async () => {
       const lotteryStore = useLotteryStore()
-      const sync = createDeviceSync(backend, alice, { builtInClientIdOverride: 'cid' })
+      const sync = createDeviceSync(backend, alice, { builtInClientIdOverride: TEST_BUILTIN_CLIENT_ID })
 
       const summary = await sync.syncNow()
       expect(summary?.pulledCount).toBe(1)
@@ -487,7 +498,7 @@ describe('useSharedDriveSync two-user E2E sync', () => {
     // Bob syncs: shared-a is deleted locally; then Bob re-shares shared-b to revive it
     await bob.run(async () => {
       const lotteryStore = useLotteryStore()
-      const sync = createDeviceSync(backend, bob, { builtInClientIdOverride: 'cid' })
+      const sync = createDeviceSync(backend, bob, { builtInClientIdOverride: TEST_BUILTIN_CLIENT_ID })
 
       const summary = await sync.syncNow()
       expect(summary?.deletedLocalCount).toBe(1)
@@ -502,7 +513,7 @@ describe('useSharedDriveSync two-user E2E sync', () => {
     // Alice clears local data (clearAll must NOT create tombstones!) and syncs -> pulls revived shared-b safely
     await alice.run(async () => {
       const lotteryStore = useLotteryStore()
-      const sync = createDeviceSync(backend, alice, { builtInClientIdOverride: 'cid' })
+      const sync = createDeviceSync(backend, alice, { builtInClientIdOverride: TEST_BUILTIN_CLIENT_ID })
 
       await lotteryStore.clearAll()
       expect(lotteryStore.tickets).toHaveLength(0)
@@ -521,7 +532,7 @@ describe('useSharedDriveSync two-user E2E sync', () => {
     await alice.run(async () => {
       const lotteryStore = useLotteryStore()
       lotteryStore.isLoaded = true
-      const sync = createDeviceSync(backend, alice, { builtInClientIdOverride: 'cid' })
+      const sync = createDeviceSync(backend, alice, { builtInClientIdOverride: TEST_BUILTIN_CLIENT_ID })
       await sync.connectGoogle()
       const meta = await sync.createAndLinkSharedFile()
       fileId = meta!.id
@@ -531,7 +542,7 @@ describe('useSharedDriveSync two-user E2E sync', () => {
     await bob.run(async () => {
       const lotteryStore = useLotteryStore()
       lotteryStore.isLoaded = true
-      const sync = createDeviceSync(backend, bob, { builtInClientIdOverride: 'cid' })
+      const sync = createDeviceSync(backend, bob, { builtInClientIdOverride: TEST_BUILTIN_CLIENT_ID })
       await sync.connectGoogle()
       await sync.linkSharedFile(fileId)
     })
@@ -554,7 +565,7 @@ describe('useSharedDriveSync two-user E2E sync', () => {
     // simulate Bob concurrently writing his ticket to Drive!
     await alice.run(async () => {
       const lotteryStore = useLotteryStore()
-      const sync = createDeviceSync(backend, alice, { builtInClientIdOverride: 'cid' })
+      const sync = createDeviceSync(backend, alice, { builtInClientIdOverride: TEST_BUILTIN_CLIENT_ID })
 
       await lotteryStore.saveTicket(buildTicket({
         id: 'concurrent-alice',
@@ -598,7 +609,7 @@ describe('useSharedDriveSync two-user E2E sync', () => {
     // Bob syncs and pulls only Alice's concurrent ticket, keeping both intact
     await bob.run(async () => {
       const lotteryStore = useLotteryStore()
-      const sync = createDeviceSync(backend, bob, { builtInClientIdOverride: 'cid' })
+      const sync = createDeviceSync(backend, bob, { builtInClientIdOverride: TEST_BUILTIN_CLIENT_ID })
       const summary = await sync.syncNow()
       expect(summary?.pulledCount).toBe(1)
       expect(summary?.pushedCount).toBe(0)
@@ -609,11 +620,12 @@ describe('useSharedDriveSync two-user E2E sync', () => {
     })
   })
 
-  it('transitions to needsReconnect and clears session when Drive returns HTTP 401', async () => {
+  it('transitions to needsReconnect and clears in-memory session when Drive returns HTTP 401', async () => {
     await alice.run(async () => {
       const lotteryStore = useLotteryStore()
       lotteryStore.isLoaded = true
-      const sync = createDeviceSync(backend, alice, { builtInClientIdOverride: 'cid' })
+      const driveSyncStore = useDriveSyncStore()
+      const sync = createDeviceSync(backend, alice, { builtInClientIdOverride: TEST_BUILTIN_CLIENT_ID })
       await sync.connectGoogle()
       await sync.createAndLinkSharedFile()
 
@@ -626,12 +638,12 @@ describe('useSharedDriveSync two-user E2E sync', () => {
       expect(summary).toBeNull()
       expect(sync.isConnected.value).toBe(false)
       expect(sync.needsReconnect.value).toBe(true)
-      expect(alice.storedSession).toBeNull()
+      expect(driveSyncStore.accessToken).toBeNull()
       expect(sync.lastError.value).toContain('caducado')
     })
   })
 
-  it('applies invite link query params on User B and supports unlink, disconnect, and syncIfReady throttling', async () => {
+  it('requires explicit confirmation for invite query params and supports unlink, disconnect, and syncIfReady throttling', async () => {
     let inviteUrl = ''
     let createdFileId = ''
 
@@ -640,7 +652,7 @@ describe('useSharedDriveSync two-user E2E sync', () => {
       lotteryStore.isLoaded = true
       const sync = createDeviceSync(backend, alice)
 
-      await sync.saveClientId('custom-shared-client.apps.googleusercontent.com')
+      expect(await sync.saveClientId(TEST_CUSTOM_CLIENT_ID)).toBe(true)
       await sync.connectGoogle()
       await lotteryStore.saveTicket(buildTicket({ id: 'from-invite', title: 'Invitado', shared: true }))
 
@@ -650,7 +662,7 @@ describe('useSharedDriveSync two-user E2E sync', () => {
 
       inviteUrl = sync.getInviteUrl('https://redneck-vibecoding.github.io/Loterias-PWA/') || ''
       expect(inviteUrl).toContain(`driveFileId=${createdFileId}`)
-      expect(inviteUrl).toContain('driveClientId=custom-shared-client.apps.googleusercontent.com')
+      expect(inviteUrl).toContain(`driveClientId=${TEST_CUSTOM_CLIENT_ID}`)
     })
 
     await bob.run(async () => {
@@ -662,10 +674,27 @@ describe('useSharedDriveSync two-user E2E sync', () => {
       const parsedUrl = new URL(inviteUrl)
       const queryObj = Object.fromEntries(parsedUrl.searchParams.entries())
 
-      const result = await sync.applyInviteFromQuery(queryObj)
-      expect(result).toEqual({ applied: true, fileId: createdFileId })
+      // Inspecting invite MUST NOT mutate settingsStore until explicitly confirmed
+      const inspected = sync.inspectInviteFromQuery(queryObj)
+      expect(inspected.found).toBe(true)
+      expect(inspected.invite).toEqual({
+        fileId: createdFileId,
+        clientId: TEST_CUSTOM_CLIENT_ID,
+        clientIdIgnoredBecauseBuiltIn: false,
+        replacesExistingFile: false,
+        replacesExistingClientId: false
+      })
+      expect(sync.pendingInvite.value).toEqual(inspected.invite)
+      expect(settingsStore.googleDriveSync.fileId).toBe('')
+      expect(settingsStore.googleDriveSync.clientId).toBe('')
+      expect(settingsStore.googleDriveSync.enabled).toBe(false)
+
+      // Confirming applies the invite and clears pendingInvite
+      const confirmed = await sync.confirmPendingInvite()
+      expect(confirmed).toEqual({ applied: true, fileId: createdFileId })
+      expect(sync.pendingInvite.value).toBeNull()
       expect(settingsStore.googleDriveSync.fileId).toBe(createdFileId)
-      expect(settingsStore.googleDriveSync.clientId).toBe('custom-shared-client.apps.googleusercontent.com')
+      expect(settingsStore.googleDriveSync.clientId).toBe(TEST_CUSTOM_CLIENT_ID)
       expect(settingsStore.googleDriveSync.enabled).toBe(true)
 
       // Now Bob connects and syncs
@@ -684,14 +713,119 @@ describe('useSharedDriveSync two-user E2E sync', () => {
       // Disconnect clears session while preserving clientId
       await sync.disconnectGoogle()
       expect(sync.isConnected.value).toBe(false)
-      expect(settingsStore.googleDriveSync.clientId).toBe('custom-shared-client.apps.googleusercontent.com')
+      expect(settingsStore.googleDriveSync.clientId).toBe(TEST_CUSTOM_CLIENT_ID)
     })
   })
 
-  it('restores valid sessions, flags expired sessions, and keeps old settings backups compatible', async () => {
+  it('protects existing settings on invite inspection, ignores driveClientId when builtInClientId is set, and supports dismissPendingInvite', async () => {
+    await bob.run(async () => {
+      const settingsStore = useSettingsStore()
+      await settingsStore.updateGoogleDriveSync({
+        enabled: true,
+        fileId: '1ExistingSharedFileId12345',
+        clientId: TEST_CUSTOM_CLIENT_ID,
+        lastRemoteVersion: '7',
+        lastSyncedAt: '2026-12-10T10:00:00.000Z'
+      })
+
+      // Without builtInClientId: flags replacement without mutating existing settings
+      const syncCustom = createDeviceSync(backend, bob)
+      const incomingFileId = '1IncomingSharedFileId99999'
+
+      const inspected = syncCustom.inspectInviteFromQuery({
+        driveFileId: incomingFileId,
+        driveClientId: TEST_OTHER_CLIENT_ID
+      })
+      expect(inspected.found).toBe(true)
+      expect(inspected.invite).toEqual({
+        fileId: incomingFileId,
+        clientId: TEST_OTHER_CLIENT_ID,
+        clientIdIgnoredBecauseBuiltIn: false,
+        replacesExistingFile: true,
+        replacesExistingClientId: true
+      })
+      expect(settingsStore.googleDriveSync.fileId).toBe('1ExistingSharedFileId12345')
+      expect(settingsStore.googleDriveSync.clientId).toBe(TEST_CUSTOM_CLIENT_ID)
+
+      // Dismissing leaves existing settings completely untouched
+      syncCustom.dismissPendingInvite()
+      expect(syncCustom.pendingInvite.value).toBeNull()
+      expect(settingsStore.googleDriveSync.fileId).toBe('1ExistingSharedFileId12345')
+      expect(settingsStore.googleDriveSync.clientId).toBe(TEST_CUSTOM_CLIENT_ID)
+      expect(settingsStore.googleDriveSync.lastRemoteVersion).toBe('7')
+
+      // With builtInClientId: incoming driveClientId is ignored
+      const syncBuiltIn = createDeviceSync(backend, bob, {
+        builtInClientIdOverride: TEST_BUILTIN_CLIENT_ID
+      })
+
+      // Only driveClientId with built-in Client ID -> ignored completely
+      expect(syncBuiltIn.inspectInviteFromQuery({
+        driveClientId: TEST_OTHER_CLIENT_ID
+      })).toEqual({ found: false, invite: null })
+      expect(syncBuiltIn.pendingInvite.value).toBeNull()
+
+      // driveFileId + driveClientId with built-in Client ID -> keeps fileId, ignores clientId
+      const builtInInspected = syncBuiltIn.inspectInviteFromQuery({
+        driveFileId: incomingFileId,
+        driveClientId: TEST_OTHER_CLIENT_ID
+      })
+      expect(builtInInspected.found).toBe(true)
+      expect(builtInInspected.invite).toEqual({
+        fileId: incomingFileId,
+        clientId: null,
+        clientIdIgnoredBecauseBuiltIn: true,
+        replacesExistingFile: true,
+        replacesExistingClientId: false
+      })
+
+      const confirmed = await syncBuiltIn.confirmPendingInvite()
+      expect(confirmed).toEqual({ applied: true, fileId: incomingFileId })
+      expect(settingsStore.googleDriveSync.fileId).toBe(incomingFileId)
+      expect(settingsStore.googleDriveSync.clientId).toBe(TEST_CUSTOM_CLIENT_ID)
+      expect(settingsStore.googleDriveSync.lastRemoteVersion).toBeUndefined()
+      expect(settingsStore.googleDriveSync.lastSyncedAt).toBeUndefined()
+    })
+  })
+
+  it('validates Client ID format in saveClientId with Spanish error message', async () => {
     await alice.run(async () => {
       const settingsStore = useSettingsStore()
       const sync = createDeviceSync(backend, alice)
+
+      expect(await sync.saveClientId('not-a-valid-client-id')).toBe(false)
+      expect(sync.lastError.value).toBe(
+        'El Client ID de Google OAuth no es válido. Debe terminar en .apps.googleusercontent.com.'
+      )
+      expect(settingsStore.googleDriveSync.clientId).toBe('')
+
+      expect(await sync.saveClientId('  ' + TEST_ALICE_CLIENT_ID + '  ')).toBe(true)
+      expect(sync.lastError.value).toBeNull()
+      expect(settingsStore.googleDriveSync.clientId).toBe(TEST_ALICE_CLIENT_ID)
+
+      // Empty string clears stored clientId cleanly
+      expect(await sync.saveClientId('   ')).toBe(true)
+      expect(settingsStore.googleDriveSync.clientId).toBe('')
+    })
+  })
+
+  it('keeps OAuth tokens strictly in memory, never writes to sessionStorage, and cleans up legacy storage', async () => {
+    await alice.run(async () => {
+      const settingsStore = useSettingsStore()
+      const driveSyncStore = useDriveSyncStore()
+      const sync = createDeviceSync(backend, alice, { builtInClientIdOverride: TEST_BUILTIN_CLIENT_ID })
+
+      // Seed legacy sessionStorage entry as if created by an older version
+      sessionStorage.setItem(
+        GOOGLE_SESSION_STORAGE_KEY,
+        JSON.stringify({
+          accessToken: 'legacy-token',
+          expiresAt: Date.now() + 600_000,
+          email: alice.email
+        })
+      )
+
+      const setItemSpy = vi.spyOn(Storage.prototype, 'setItem')
 
       // Old backup without googleDriveSync field keeps valid defaults
       await settingsStore.loadSettings({
@@ -722,25 +856,76 @@ describe('useSharedDriveSync two-user E2E sync', () => {
         includePhotos: true
       })
 
-      // Valid stored session restores cleanly
-      alice.storedSession = {
-        accessToken: alice.token,
-        expiresAt: Date.now() + 10 * 60_000,
-        email: alice.email
-      }
+      // restoreSession deletes legacy sessionStorage key and does NOT trust it
+      expect(sync.restoreSession()).toBe(false)
+      expect(sessionStorage.getItem(GOOGLE_SESSION_STORAGE_KEY)).toBeNull()
+      expect(sync.isConnected.value).toBe(false)
+      expect(sync.needsReconnect.value).toBe(true)
+
+      // Connecting with Google keeps token strictly in memory and NEVER writes to sessionStorage
+      expect(await sync.connectGoogle()).toBe(true)
+      expect(sync.isConnected.value).toBe(true)
+      expect(sync.needsReconnect.value).toBe(false)
+      expect(setItemSpy).not.toHaveBeenCalled()
+      expect(sessionStorage.getItem(GOOGLE_SESSION_STORAGE_KEY)).toBeNull()
+
+      // Valid in-memory session restores cleanly
       expect(sync.restoreSession()).toBe(true)
       expect(sync.isConnected.value).toBe(true)
 
-      // Expired stored session is cleared and sets needsReconnect when linked & enabled
-      alice.storedSession = {
-        accessToken: alice.token,
-        expiresAt: Date.now() - 5_000,
-        email: alice.email
-      }
+      // Expired in-memory session is cleared and flags needsReconnect when linked & enabled
+      driveSyncStore.tokenExpiresAt = Date.now() - 5_000
       expect(sync.restoreSession()).toBe(false)
       expect(sync.isConnected.value).toBe(false)
       expect(sync.needsReconnect.value).toBe(true)
-      expect(alice.storedSession).toBeNull()
+      expect(driveSyncStore.accessToken).toBeNull()
+    })
+  })
+
+  it('strips unsafe photo URLs in lotteryStore.applySharedSyncResult and saveTicket without writing IndexedDB attachments', async () => {
+    await bob.run(async () => {
+      const lotteryStore = useLotteryStore()
+      lotteryStore.isLoaded = true
+
+      const unsafeUrls = [
+        'javascript:alert(1)',
+        'data:image/svg+xml;base64,PHN2ZyBvbmxvYWQ9YWxlcnQoMSk+PC9zdmc+',
+        'https://evil.test/track.png'
+      ]
+
+      await lotteryStore.applySharedSyncResult({
+        upserted: unsafeUrls.map((unsafeUrl, index) =>
+          buildTicket({
+            id: `unsafe-sync-${index}`,
+            shared: true,
+            ticketPhoto: unsafeUrl,
+            ticketPhotoName: 'evil.svg',
+            ticketPhotoType: 'image/svg+xml'
+          })
+        ),
+        removedIds: [],
+        tombstones: []
+      })
+
+      for (let index = 0; index < unsafeUrls.length; index++) {
+        const id = `unsafe-sync-${index}`
+        const ticket = lotteryStore.tickets.find(t => t.id === id)
+        expect(ticket).toBeDefined()
+        expect(ticket?.ticketPhoto).toBeUndefined()
+        expect(ticket?.ticketPhotoId).toBeUndefined()
+        expect(await getLotteryAttachment(buildLotteryAttachmentId(id))).toBeNull()
+      }
+
+      // Local saveTicket also strips unsafe ticketPhoto URLs
+      const saved = await lotteryStore.saveTicket(buildTicket({
+        id: 'unsafe-local-1',
+        ticketPhoto: 'data:image/svg+xml;base64,PHN2Zz4=',
+        ticketPhotoName: 'evil.svg',
+        ticketPhotoType: 'image/svg+xml'
+      }))
+      expect(saved.ticket.ticketPhoto).toBeUndefined()
+      expect(saved.ticket.ticketPhotoId).toBeUndefined()
+      expect(await getLotteryAttachment(buildLotteryAttachmentId('unsafe-local-1'))).toBeNull()
     })
   })
 })

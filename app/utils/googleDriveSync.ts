@@ -1,16 +1,21 @@
 import type { LotteryTicket } from '~/stores/lottery'
 import type { SharedTicketTombstone } from '~/utils/appDatabase'
+import { sanitizeRasterImageDataUrl } from '~/utils/safeDataUrl'
 
 export const SHARED_SYNC_FILE_NAME = 'lotocontrol-compartidos.json'
 export const SHARED_SYNC_SCHEMA_VERSION = 1
 export const MAX_SHARED_PHOTO_BYTES = 500 * 1024
 export const MAX_SHARED_DOCUMENT_BYTES = 8 * 1024 * 1024
 export const TOMBSTONE_TTL_MS = 90 * 24 * 60 * 60 * 1000
+export const GOOGLE_OAUTH_CLIENT_ID_RE = /^\d+-[a-z0-9-]+\.apps\.googleusercontent\.com$/i
 
 const DRIVE_API_BASE = 'https://www.googleapis.com/drive/v3'
 const DRIVE_UPLOAD_BASE = 'https://www.googleapis.com/upload/drive/v3'
 const DRIVE_FILE_ID_RE = /^[A-Za-z0-9_-]{10,}$/
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+export const isValidGoogleClientId = (candidate: string | null | undefined): boolean =>
+  typeof candidate === 'string' && GOOGLE_OAUTH_CLIENT_ID_RE.test(candidate.trim())
 
 export interface SharedTicketPayload extends Omit<LotteryTicket, 'ticketPhoto' | 'ticketPhotoId' | 'shared'> {
   shared: true
@@ -217,7 +222,7 @@ export const parseSharedInviteParams = (
 
   return {
     fileId: rawFileId ? extractGoogleDriveFileId(rawFileId) : null,
-    clientId: rawClientId || null
+    clientId: rawClientId && isValidGoogleClientId(rawClientId) ? rawClientId.trim() : null
   }
 }
 
@@ -234,7 +239,7 @@ export const createEmptySharedDocument = (
   tombstones: []
 })
 
-const sanitizeSharedTicketPayload = (raw: unknown): SharedTicketPayload | null => {
+export const sanitizeSharedTicketPayload = (raw: unknown): SharedTicketPayload | null => {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
   const record = raw as Record<string, unknown>
   if (typeof record.id !== 'string' || !record.id.trim()) return null
@@ -242,13 +247,23 @@ const sanitizeSharedTicketPayload = (raw: unknown): SharedTicketPayload | null =
   const {
     ticketPhoto: _ignoredPhoto,
     ticketPhotoId: _ignoredPhotoId,
+    ticketPhotoDataUrl: rawPhotoDataUrl,
     ...rest
   } = record
 
+  const safePhotoDataUrl = sanitizeRasterImageDataUrl(rawPhotoDataUrl)
+  const sanitizedRest = { ...rest }
+  if (rawPhotoDataUrl !== undefined && !safePhotoDataUrl) {
+    delete sanitizedRest.ticketPhotoName
+    delete sanitizedRest.ticketPhotoType
+    delete sanitizedRest.ticketPhotoSize
+  }
+
   return {
-    ...(rest as unknown as SharedTicketPayload),
+    ...(sanitizedRest as unknown as SharedTicketPayload),
     id: record.id,
-    shared: true
+    shared: true,
+    ...(safePhotoDataUrl ? { ticketPhotoDataUrl: safePhotoDataUrl } : {})
   }
 }
 
@@ -347,7 +362,7 @@ export const toSharedTicketPayload = (
   const sharedBy = ticket.sharedBy || options?.actor
   const sharedUpdatedBy = ticket.sharedUpdatedBy || options?.actor || ticket.sharedBy
   const includePhotos = options?.includePhotos !== false
-  const candidatePhoto = options?.photoDataUrl ?? ticketPhoto
+  const candidatePhoto = sanitizeRasterImageDataUrl(options?.photoDataUrl ?? ticketPhoto)
 
   let skippedLargePhoto = false
   let photoDataUrlToEmbed: string | undefined
@@ -377,10 +392,11 @@ export const toSharedTicketPayload = (
 
 export const fromSharedTicketPayload = (payload: SharedTicketPayload): LotteryTicket => {
   const { ticketPhotoDataUrl, ...rest } = payload
+  const safePhotoDataUrl = sanitizeRasterImageDataUrl(ticketPhotoDataUrl)
   return {
     ...rest,
     shared: true,
-    ...(ticketPhotoDataUrl ? { ticketPhoto: ticketPhotoDataUrl } : {})
+    ...(safePhotoDataUrl ? { ticketPhoto: safePhotoDataUrl } : {})
   }
 }
 
@@ -388,15 +404,16 @@ const preserveMatchingPhoto = (
   winner: SharedTicketPayload,
   other: SharedTicketPayload
 ): SharedTicketPayload => {
+  const safeOtherPhoto = sanitizeRasterImageDataUrl(other.ticketPhotoDataUrl)
   if (
     !winner.ticketPhotoDataUrl
-    && other.ticketPhotoDataUrl
+    && safeOtherPhoto
     && winner.ticketPhotoName
     && winner.ticketPhotoName === other.ticketPhotoName
   ) {
     return {
       ...winner,
-      ticketPhotoDataUrl: other.ticketPhotoDataUrl,
+      ticketPhotoDataUrl: safeOtherPhoto,
       ...(winner.ticketPhotoType ? {} : (other.ticketPhotoType ? { ticketPhotoType: other.ticketPhotoType } : {})),
       ...(winner.ticketPhotoSize !== undefined
         ? {}

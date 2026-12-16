@@ -73,50 +73,19 @@ export const isGoogleSessionValid = (
   return session.expiresAt > nowMs + SESSION_EXPIRY_BUFFER_MS
 }
 
-export const getStoredGoogleSession = (): GoogleAuthSession | null => {
-  if (typeof window === 'undefined' || typeof sessionStorage === 'undefined') {
-    return null
-  }
-
-  try {
-    const raw = sessionStorage.getItem(GOOGLE_SESSION_STORAGE_KEY)
-    if (!raw) return null
-    const parsed = JSON.parse(raw) as Partial<GoogleAuthSession>
-    if (
-      !parsed
-      || typeof parsed !== 'object'
-      || typeof parsed.accessToken !== 'string'
-      || !parsed.accessToken.trim()
-      || typeof parsed.expiresAt !== 'number'
-      || !Number.isFinite(parsed.expiresAt)
-    ) {
-      return null
-    }
-
-    return {
-      accessToken: parsed.accessToken,
-      expiresAt: parsed.expiresAt,
-      ...(typeof parsed.email === 'string' && parsed.email ? { email: parsed.email } : {}),
-      ...(typeof parsed.name === 'string' && parsed.name ? { name: parsed.name } : {})
-    }
-  } catch {
-    return null
-  }
-}
-
-export const saveStoredGoogleSession = (session: GoogleAuthSession | null): void => {
+/**
+ * Removes any legacy OAuth session persisted in sessionStorage by older app versions.
+ * Access tokens are kept strictly in memory and are never written to browser storage.
+ */
+export const clearLegacyGoogleSessionStorage = (): void => {
   if (typeof window === 'undefined' || typeof sessionStorage === 'undefined') {
     return
   }
 
   try {
-    if (!session) {
-      sessionStorage.removeItem(GOOGLE_SESSION_STORAGE_KEY)
-      return
-    }
-    sessionStorage.setItem(GOOGLE_SESSION_STORAGE_KEY, JSON.stringify(session))
+    sessionStorage.removeItem(GOOGLE_SESSION_STORAGE_KEY)
   } catch {
-    // Ignore storage quota or private browsing errors
+    // Ignore storage access errors in private browsing or restricted contexts
   }
 }
 
@@ -296,7 +265,7 @@ export const fetchGoogleUserProfile = async (
 }
 
 export const revokeGoogleAccessToken = async (accessToken: string): Promise<void> => {
-  saveStoredGoogleSession(null)
+  clearLegacyGoogleSessionStorage()
 
   const oauth2 = getGoogleOAuth2()
   if (!accessToken.trim() || !oauth2?.revoke) {

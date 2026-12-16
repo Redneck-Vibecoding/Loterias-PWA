@@ -15,6 +15,7 @@ import {
 } from '~/utils/lotteryAttachments'
 import type { LotteryOrganization, LotteryStatus } from '~/utils/lotteryGames'
 import { isDateInPeriod, type PeriodFilter } from '~/utils/lotteryPeriods'
+import { sanitizeRasterImageDataUrl } from '~/utils/safeDataUrl'
 
 export interface LotteryTicket {
   id: string
@@ -125,16 +126,30 @@ const removeSharedTombstone = (
 const prepareTicketForSave = async (ticket: LotteryTicket): Promise<LotteryTicket> => {
   if (!ticket.ticketPhoto) return ticket
 
+  const safePhoto = sanitizeRasterImageDataUrl(ticket.ticketPhoto)
+  if (!safePhoto) {
+    const {
+      ticketPhoto: _ignoredPhoto,
+      ticketPhotoId: _ignoredPhotoId,
+      ticketPhotoName: _ignoredPhotoName,
+      ticketPhotoType: _ignoredPhotoType,
+      ticketPhotoSize: _ignoredPhotoSize,
+      ...rest
+    } = ticket
+    return rest
+  }
+
   const photoId = ticket.ticketPhotoId || buildLotteryAttachmentId(ticket.id)
   const saved = await saveLotteryAttachment({
     id: photoId,
-    dataUrl: ticket.ticketPhoto,
+    dataUrl: safePhoto,
     name: ticket.ticketPhotoName,
     type: ticket.ticketPhotoType
   })
 
   return {
     ...ticket,
+    ticketPhoto: safePhoto,
     ticketPhotoId: photoId,
     ticketPhotoSize: saved.size
   }
@@ -364,17 +379,24 @@ export const useLotteryStore = defineStore('lottery', {
         const existing = existingIndex !== -1 ? this.tickets[existingIndex] : undefined
         const normalized: LotteryTicket = { ...incoming }
 
-        if (incoming.ticketPhoto) {
+        const safePhoto = sanitizeRasterImageDataUrl(incoming.ticketPhoto)
+        if (safePhoto) {
           const photoId = buildLotteryAttachmentId(incoming.id)
           const saved = await saveLotteryAttachment({
             id: photoId,
-            dataUrl: incoming.ticketPhoto,
+            dataUrl: safePhoto,
             name: incoming.ticketPhotoName,
             type: incoming.ticketPhotoType
           })
           normalized.ticketPhotoId = photoId
           normalized.ticketPhotoSize = saved.size
           delete normalized.ticketPhoto
+        } else if (incoming.ticketPhoto !== undefined) {
+          delete normalized.ticketPhoto
+          delete normalized.ticketPhotoId
+          delete normalized.ticketPhotoName
+          delete normalized.ticketPhotoType
+          delete normalized.ticketPhotoSize
         } else if (
           existing?.ticketPhotoId
           && normalized.ticketPhotoName

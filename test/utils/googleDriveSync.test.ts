@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { LotteryTicket } from '~/stores/lottery'
 import type { SharedTicketTombstone } from '~/utils/appDatabase'
 import {
+  GOOGLE_OAUTH_CLIENT_ID_RE,
   GoogleDriveApiError,
   MAX_SHARED_DOCUMENT_BYTES,
   MAX_SHARED_PHOTO_BYTES,
@@ -14,10 +15,12 @@ import {
   extractGoogleDriveFileId,
   fromSharedTicketPayload,
   getDriveFileMetadata,
+  isValidGoogleClientId,
   listSharedDriveFiles,
   mergeSharedDocuments,
   parseSharedDriveDocument,
   parseSharedInviteParams,
+  sanitizeSharedTicketPayload,
   shareDriveFileWithEmail,
   toSharedTicketPayload,
   uploadSharedDriveFile,
@@ -83,7 +86,7 @@ describe('googleDriveSync utilities', () => {
       expect(extractGoogleDriveFileId(`https://docs.google.com/document/d/${id}/edit`)).toBe(id)
       expect(extractGoogleDriveFileId(`https://drive.google.com/open?id=${id}`)).toBe(id)
       expect(
-        extractGoogleDriveFileId(`https://redneck-vibecoding.github.io/Loterias-PWA/settings?driveFileId=${id}&driveClientId=abc.apps.googleusercontent.com`)
+        extractGoogleDriveFileId(`https://redneck-vibecoding.github.io/Loterias-PWA/settings?driveFileId=${id}&driveClientId=1234567890-abc.apps.googleusercontent.com`)
       ).toBe(id)
       expect(extractGoogleDriveFileId(`drive.google.com/file/d/${id}/view`)).toBe(id)
     })
@@ -97,10 +100,43 @@ describe('googleDriveSync utilities', () => {
     })
   })
 
+  describe('isValidGoogleClientId', () => {
+    it('accepts valid Google Web OAuth Client IDs and rejects spoofed or malformed strings', () => {
+      const validIds = [
+        '1234567890-alice.apps.googleusercontent.com',
+        '  987654321098-a1b2c3-d4e5.apps.googleusercontent.com  ',
+        '42-UPPERCASE-123.APPS.GOOGLEUSERCONTENT.COM'
+      ]
+
+      for (const candidate of validIds) {
+        expect(isValidGoogleClientId(candidate)).toBe(true)
+        expect(GOOGLE_OAUTH_CLIENT_ID_RE.test(candidate.trim())).toBe(true)
+      }
+
+      const invalidIds: Array<string | null | undefined> = [
+        '',
+        '   ',
+        null,
+        undefined,
+        'cid',
+        'alice-client.apps.googleusercontent.com',
+        '1234567890.apps.googleusercontent.com',
+        '1234567890-evil.apps.googleusercontent.com.attacker.test',
+        'https://1234567890-alice.apps.googleusercontent.com',
+        '1234567890-alice_underscore.apps.googleusercontent.com',
+        '1234567890-alice.apps.googleusercontent.com/extra'
+      ]
+
+      for (const candidate of invalidIds) {
+        expect(isValidGoogleClientId(candidate)).toBe(false)
+      }
+    })
+  })
+
   describe('buildSharedInviteUrl & parseSharedInviteParams', () => {
-    it('builds and parses invite URLs with and without clientId', () => {
+    it('builds and parses invite URLs with and without clientId and rejects invalid clientIds', () => {
       const fileId = '1FileIdSharedTickets12345'
-      const clientId = '123456-demo.apps.googleusercontent.com'
+      const clientId = '1234567890-demo.apps.googleusercontent.com'
 
       const urlWithClient = buildSharedInviteUrl('https://redneck-vibecoding.github.io/Loterias-PWA', {
         fileId,
@@ -124,6 +160,12 @@ describe('googleDriveSync utilities', () => {
         driveClientId: ''
       })
       expect(parsedInvalid).toEqual({ fileId: null, clientId: null })
+
+      const parsedSpoofedClientId = parseSharedInviteParams({
+        driveFileId: fileId,
+        driveClientId: 'spoofed-client.evil.test'
+      })
+      expect(parsedSpoofedClientId).toEqual({ fileId, clientId: null })
     })
   })
 
@@ -160,10 +202,52 @@ describe('googleDriveSync utilities', () => {
       expect(() => parseSharedDriveDocument({ app: 'LotoControl', schemaVersion: 1, tickets: 'nope' })).toThrow()
       expect(() => parseSharedDriveDocument([1, 2, 3])).toThrow()
     })
+
+    it('strips unsafe ticketPhotoDataUrl values in sanitizeSharedTicketPayload and parseSharedDriveDocument', () => {
+      const unsafePayloads = [
+        'javascript:alert(1)',
+        'data:image/svg+xml;base64,PHN2ZyBvbmxvYWQ9YWxlcnQoMSk+PC9zdmc+',
+        'https://evil.test/track.png',
+        'data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg=='
+      ]
+
+      for (const badUrl of unsafePayloads) {
+        const sanitized = sanitizeSharedTicketPayload({
+          ...buildSharedPayload({ id: 't-unsafe' }),
+          ticketPhotoDataUrl: badUrl,
+          ticketPhotoName: 'evil.svg',
+          ticketPhotoType: 'image/svg+xml',
+          ticketPhotoSize: 123
+        })
+
+        expect(sanitized).not.toBeNull()
+        expect(sanitized?.ticketPhotoDataUrl).toBeUndefined()
+        expect(sanitized?.ticketPhotoName).toBeUndefined()
+        expect(sanitized?.ticketPhotoType).toBeUndefined()
+        expect(sanitized?.ticketPhotoSize).toBeUndefined()
+      }
+
+      const validPhoto = 'data:image/png;base64,AAAA=='
+      const docWithMixedPhotos = {
+        ...createEmptySharedDocument('alice@example.com'),
+        tickets: [
+          buildSharedPayload({ id: 't-safe', ticketPhotoDataUrl: `  ${validPhoto}  ` }),
+          buildSharedPayload({ id: 't-svg', ticketPhotoDataUrl: 'data:image/svg+xml;base64,PHN2Zz4=' }),
+          buildSharedPayload({ id: 't-js', ticketPhotoDataUrl: 'javascript:alert(1)' }),
+          buildSharedPayload({ id: 't-https', ticketPhotoDataUrl: 'https://evil.test/track.png' })
+        ]
+      }
+
+      const parsed = parseSharedDriveDocument(JSON.stringify(docWithMixedPhotos))
+      expect(parsed.tickets.find(t => t.id === 't-safe')?.ticketPhotoDataUrl).toBe(validPhoto)
+      expect(parsed.tickets.find(t => t.id === 't-svg')?.ticketPhotoDataUrl).toBeUndefined()
+      expect(parsed.tickets.find(t => t.id === 't-js')?.ticketPhotoDataUrl).toBeUndefined()
+      expect(parsed.tickets.find(t => t.id === 't-https')?.ticketPhotoDataUrl).toBeUndefined()
+    })
   })
 
   describe('toSharedTicketPayload & fromSharedTicketPayload', () => {
-    it('embeds photos within MAX_SHARED_PHOTO_BYTES and skips oversized photos', () => {
+    it('embeds photos within MAX_SHARED_PHOTO_BYTES, skips oversized photos, and strips unsafe photo URLs', () => {
       const smallBase64 = 'A'.repeat(400)
       const smallDataUrl = `data:image/jpeg;base64,${smallBase64}`
       const ticket = buildTicket({
@@ -186,6 +270,26 @@ describe('googleDriveSync utilities', () => {
       const restored = fromSharedTicketPayload(smallResult.payload)
       expect(restored.shared).toBe(true)
       expect(restored.ticketPhoto).toBe(smallDataUrl)
+
+      // Unsafe photos are never embedded or restored
+      for (const unsafeUrl of [
+        'javascript:alert(1)',
+        'data:image/svg+xml;base64,PHN2Zz4=',
+        'https://evil.test/track.png'
+      ]) {
+        const unsafeOut = toSharedTicketPayload(ticket, {
+          photoDataUrl: unsafeUrl,
+          actor: 'alice@example.com',
+          includePhotos: true
+        })
+        expect(unsafeOut.skippedLargePhoto).toBe(false)
+        expect(unsafeOut.payload.ticketPhotoDataUrl).toBeUndefined()
+
+        const unsafeRestored = fromSharedTicketPayload(
+          buildSharedPayload({ ticketPhotoDataUrl: unsafeUrl })
+        )
+        expect(unsafeRestored.ticketPhoto).toBeUndefined()
+      }
 
       // Oversized photo (> 500 KB decoded)
       const oversizedBase64Length = Math.ceil(((MAX_SHARED_PHOTO_BYTES + 2048) * 4) / 3)

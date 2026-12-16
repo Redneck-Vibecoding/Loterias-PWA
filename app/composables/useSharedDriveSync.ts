@@ -5,12 +5,11 @@ import { useLotteryStore } from '~/stores/lottery'
 import { useSettingsStore } from '~/stores/settings'
 import type { GoogleDriveSyncSettings } from '~/utils/appDatabase'
 import {
+  clearLegacyGoogleSessionStorage,
   fetchGoogleUserProfile,
-  getStoredGoogleSession,
   isGoogleSessionValid,
   requestGoogleAccessToken,
   revokeGoogleAccessToken,
-  saveStoredGoogleSession,
   type GoogleAuthSession
 } from '~/utils/googleAuth'
 import {
@@ -23,6 +22,7 @@ import {
   extractGoogleDriveFileId,
   fromSharedTicketPayload,
   getDriveFileMetadata,
+  isValidGoogleClientId,
   listSharedDriveFiles,
   mergeSharedDocuments,
   parseSharedInviteParams,
@@ -37,13 +37,20 @@ import {
 } from '~/utils/googleDriveSync'
 import { getLotteryAttachment } from '~/utils/lotteryAttachments'
 
+export interface PendingDriveInvite {
+  fileId: string | null
+  clientId: string | null
+  clientIdIgnoredBecauseBuiltIn: boolean
+  replacesExistingFile: boolean
+  replacesExistingClientId: boolean
+}
+
 export const DEFAULT_DRIVE_AUTO_SYNC_INTERVAL_MS = 2 * 60 * 1000
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export interface GoogleAuthAdapter {
-  getStoredGoogleSession: typeof getStoredGoogleSession
-  saveStoredGoogleSession: typeof saveStoredGoogleSession
+  clearLegacyGoogleSessionStorage: typeof clearLegacyGoogleSessionStorage
   requestGoogleAccessToken: typeof requestGoogleAccessToken
   fetchGoogleUserProfile: typeof fetchGoogleUserProfile
   revokeGoogleAccessToken: typeof revokeGoogleAccessToken
@@ -91,13 +98,13 @@ export function useSharedDriveSync(options: SharedDriveSyncOptions = {}) {
     lastSummary,
     discoveredFiles,
     collaborators,
+    pendingInvite,
     isConnected
   } = storeToRefs(driveSyncStore)
 
   const fetchImpl = options.fetchImpl ?? fetch
   const auth: GoogleAuthAdapter = {
-    getStoredGoogleSession: options.authAdapter?.getStoredGoogleSession ?? getStoredGoogleSession,
-    saveStoredGoogleSession: options.authAdapter?.saveStoredGoogleSession ?? saveStoredGoogleSession,
+    clearLegacyGoogleSessionStorage: options.authAdapter?.clearLegacyGoogleSessionStorage ?? clearLegacyGoogleSessionStorage,
     requestGoogleAccessToken: options.authAdapter?.requestGoogleAccessToken ?? requestGoogleAccessToken,
     fetchGoogleUserProfile: options.authAdapter?.fetchGoogleUserProfile ?? fetchGoogleUserProfile,
     revokeGoogleAccessToken: options.authAdapter?.revokeGoogleAccessToken ?? revokeGoogleAccessToken
@@ -119,7 +126,7 @@ export function useSharedDriveSync(options: SharedDriveSyncOptions = {}) {
 
   const handleDriveError = (error: unknown, fallbackMessage: string): void => {
     if (error instanceof GoogleDriveApiError && error.status === 401) {
-      auth.saveStoredGoogleSession(null)
+      auth.clearLegacyGoogleSessionStorage()
       driveSyncStore.setSession(null)
       needsReconnect.value = true
       lastError.value = 'Tu sesión de Google ha caducado. Pulsa "Conectar con Google" para volver a sincronizar.'
@@ -129,27 +136,45 @@ export function useSharedDriveSync(options: SharedDriveSyncOptions = {}) {
   }
 
   const restoreSession = (): boolean => {
-    const stored = auth.getStoredGoogleSession()
-    if (isGoogleSessionValid(stored)) {
-      driveSyncStore.setSession(stored)
+    auth.clearLegacyGoogleSessionStorage()
+
+    const currentSession: GoogleAuthSession | null = driveSyncStore.accessToken
+      ? {
+          accessToken: driveSyncStore.accessToken,
+          expiresAt: driveSyncStore.tokenExpiresAt
+        }
+      : null
+
+    if (isGoogleSessionValid(currentSession)) {
       return true
     }
 
-    if (stored) {
-      auth.saveStoredGoogleSession(null)
-      if (isLinked.value && syncSettings.value.enabled) {
-        needsReconnect.value = true
-      }
-    }
     driveSyncStore.setSession(null)
+    if (isLinked.value && syncSettings.value.enabled) {
+      needsReconnect.value = true
+    }
     return false
   }
 
-  const saveClientId = async (clientId: string): Promise<void> => {
+  const saveClientId = async (clientId: string): Promise<boolean> => {
     driveSyncStore.clearError()
+    const trimmed = clientId.trim()
+    if (!trimmed) {
+      await settingsStore.updateGoogleDriveSync({
+        clientId: ''
+      })
+      return true
+    }
+
+    if (!isValidGoogleClientId(trimmed)) {
+      lastError.value = 'El Client ID de Google OAuth no es válido. Debe terminar en .apps.googleusercontent.com.'
+      return false
+    }
+
     await settingsStore.updateGoogleDriveSync({
-      clientId: clientId.trim()
+      clientId: trimmed
     })
+    return true
   }
 
   const setIncludePhotos = async (includePhotos: boolean): Promise<void> => {
@@ -163,6 +188,11 @@ export function useSharedDriveSync(options: SharedDriveSyncOptions = {}) {
 
     if (!effectiveClientId.value) {
       lastError.value = 'Configura primero un Google OAuth Client ID.'
+      return false
+    }
+
+    if (!isValidGoogleClientId(effectiveClientId.value)) {
+      lastError.value = 'El Client ID de Google OAuth no es válido. Debe terminar en .apps.googleusercontent.com.'
       return false
     }
 
@@ -182,7 +212,7 @@ export function useSharedDriveSync(options: SharedDriveSyncOptions = {}) {
         name: profile.name ?? syncSettings.value.userName
       }
 
-      auth.saveStoredGoogleSession(session)
+      auth.clearLegacyGoogleSessionStorage()
       driveSyncStore.setSession(session)
 
       await settingsStore.updateGoogleDriveSync({
@@ -204,7 +234,7 @@ export function useSharedDriveSync(options: SharedDriveSyncOptions = {}) {
     if (currentToken) {
       await auth.revokeGoogleAccessToken(currentToken)
     } else {
-      auth.saveStoredGoogleSession(null)
+      auth.clearLegacyGoogleSessionStorage()
     }
 
     driveSyncStore.setSession(null)
@@ -580,35 +610,71 @@ export function useSharedDriveSync(options: SharedDriveSyncOptions = {}) {
     })
   }
 
-  const applyInviteFromQuery = async (
+  const inspectInviteFromQuery = (
     query: Record<string, unknown>
-  ): Promise<{ applied: boolean, fileId: string | null }> => {
-    const { fileId, clientId } = parseSharedInviteParams(query)
-    if (!fileId && !clientId) {
+  ): { found: boolean, invite: PendingDriveInvite | null } => {
+    const parsed = parseSharedInviteParams(query)
+    const hasBuiltInClientId = Boolean(builtInClientId.value)
+    const effectiveInviteClientId = hasBuiltInClientId ? null : parsed.clientId
+    const clientIdIgnoredBecauseBuiltIn = hasBuiltInClientId && Boolean(parsed.clientId)
+
+    if (!parsed.fileId && !effectiveInviteClientId) {
+      return { found: false, invite: null }
+    }
+
+    const existingFileId = syncSettings.value.fileId.trim()
+    const existingClientId = syncSettings.value.clientId.trim()
+
+    const invite: PendingDriveInvite = {
+      fileId: parsed.fileId,
+      clientId: effectiveInviteClientId,
+      clientIdIgnoredBecauseBuiltIn,
+      replacesExistingFile: Boolean(parsed.fileId && existingFileId && existingFileId !== parsed.fileId),
+      replacesExistingClientId: Boolean(
+        effectiveInviteClientId && existingClientId && existingClientId !== effectiveInviteClientId
+      )
+    }
+
+    pendingInvite.value = invite
+    return {
+      found: true,
+      invite
+    }
+  }
+
+  const confirmPendingInvite = async (): Promise<{ applied: boolean, fileId: string | null }> => {
+    const invite = pendingInvite.value
+    if (!invite) {
       return { applied: false, fileId: null }
     }
 
     const patch: Partial<GoogleDriveSyncSettings> = {}
-    if (clientId) {
-      patch.clientId = clientId
+    if (invite.clientId && !builtInClientId.value && isValidGoogleClientId(invite.clientId)) {
+      patch.clientId = invite.clientId
     }
-    if (fileId) {
-      patch.fileId = fileId
+    if (invite.fileId) {
+      patch.fileId = invite.fileId
       patch.enabled = true
-      if (fileId !== syncSettings.value.fileId) {
+      if (invite.fileId !== syncSettings.value.fileId.trim()) {
         patch.lastRemoteVersion = undefined
         patch.lastSyncedAt = undefined
       }
     }
 
-    if (Object.keys(patch).length > 0) {
+    const applied = Object.keys(patch).length > 0
+    if (applied) {
       await settingsStore.updateGoogleDriveSync(patch)
     }
 
+    pendingInvite.value = null
     return {
-      applied: true,
-      fileId
+      applied,
+      fileId: invite.fileId
     }
+  }
+
+  const dismissPendingInvite = (): void => {
+    pendingInvite.value = null
   }
 
   return {
@@ -622,6 +688,7 @@ export function useSharedDriveSync(options: SharedDriveSyncOptions = {}) {
     lastSummary,
     discoveredFiles,
     collaborators,
+    pendingInvite,
     isConnected,
     syncSettings,
     builtInClientId,
@@ -644,6 +711,8 @@ export function useSharedDriveSync(options: SharedDriveSyncOptions = {}) {
     syncNow,
     syncIfReady,
     getInviteUrl,
-    applyInviteFromQuery
+    inspectInviteFromQuery,
+    confirmPendingInvite,
+    dismissPendingInvite
   }
 }

@@ -65,7 +65,9 @@ export default defineNuxtPlugin((nuxtApp) => {
     }, SHARED_CHANGE_DEBOUNCE_MS)
   }
 
-  // Restore session on boot and perform initial sync if already connected and linked
+  // Clear any legacy sessionStorage token and check in-memory Google session on boot.
+  // If Drive sync is already linked and enabled without a live in-memory session,
+  // restoreSession() flags needsReconnect cleanly.
   const restored = restoreSession()
   if (restored && syncSettings.value.enabled && isLinked.value) {
     void nuxtApp.runWithContext(() => syncIfReady({ minIntervalMs: 0 }))

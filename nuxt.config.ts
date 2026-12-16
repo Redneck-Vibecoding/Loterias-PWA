@@ -29,6 +29,21 @@ const getReleaseInfo = () => {
 
 const releaseInfo = getReleaseInfo()
 
+const contentSecurityPolicy = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https://accounts.google.com https://apis.google.com https://www.gstatic.com https://cdn.jsdelivr.net",
+  "style-src 'self' 'unsafe-inline' https://accounts.google.com",
+  "img-src 'self' data: blob:",
+  "font-src 'self' data:",
+  "connect-src 'self' https://www.googleapis.com https://accounts.google.com https://apis.google.com https://cdn.jsdelivr.net data: blob:",
+  "frame-src https://accounts.google.com https://docs.google.com https://drive.google.com",
+  "worker-src 'self' blob:",
+  "media-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'"
+].join('; ')
+
 export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
   future: {
@@ -61,7 +76,11 @@ export default defineNuxtConfig({
         { name: 'msapplication-square150x150logo', content: baseURL + 'mstile-icon-270.png' },
         { name: 'msapplication-square310x310logo', content: baseURL + 'mstile-icon-558.png' },
         { name: 'msapplication-wide310x150logo', content: baseURL + 'mstile-icon-558-270.png' },
-        { name: 'robots', content: 'noindex, nofollow' }
+        { name: 'robots', content: 'noindex, nofollow' },
+        { name: 'referrer', content: 'no-referrer' },
+        ...(process.env.NODE_ENV === 'production'
+          ? [{ 'http-equiv': 'Content-Security-Policy', content: contentSecurityPolicy }]
+          : [])
       ]
     }
   },

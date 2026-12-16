@@ -1,5 +1,6 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
+import type { PendingDriveInvite } from '~/composables/useSharedDriveSync'
 import { isGoogleSessionValid, type GoogleAuthSession } from '~/utils/googleAuth'
 import type {
   DriveCollaborator,
@@ -20,6 +21,7 @@ export const useDriveSyncStore = defineStore('driveSync', () => {
   const lastSummary = ref<SharedSyncSummary | null>(null)
   const discoveredFiles = ref<DriveFileSummary[]>([])
   const collaborators = ref<DriveCollaborator[]>([])
+  const pendingInvite = ref<PendingDriveInvite | null>(null)
   const lastAutoSyncAttemptAt = ref<number>(0)
 
   const isConnected = computed(() =>
@@ -54,6 +56,7 @@ export const useDriveSyncStore = defineStore('driveSync', () => {
     lastSummary,
     discoveredFiles,
     collaborators,
+    pendingInvite,
     lastAutoSyncAttemptAt,
     isConnected,
     setSession,

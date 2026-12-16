@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { isSafeRasterImageDataUrl } from '~/utils/safeDataUrl'
+
 const props = defineProps<{
   src: string | null
   title?: string
@@ -6,11 +8,36 @@ const props = defineProps<{
 
 const isOpen = defineModel<boolean>('open', { default: false })
 
+const safeSrc = computed(() => (isSafeRasterImageDataUrl(props.src) ? props.src.trim() : null))
+
+const sanitizeDownloadFilename = (rawTitle?: string): string => {
+  const cleaned = (rawTitle || 'loteria')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9_-]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 80)
+
+  return cleaned || 'loteria'
+}
+
+const getSafeImageExtension = (dataUrl: string): string => {
+  const match = dataUrl.match(/^data:image\/(jpeg|jpg|png|webp);base64,/i)
+  const subtype = match?.[1]?.toLowerCase()
+  if (subtype === 'png' || subtype === 'webp') {
+    return subtype
+  }
+  return 'jpg'
+}
+
 const handleDownload = () => {
-  if (!props.src) return
+  if (!safeSrc.value) return
   const link = document.createElement('a')
-  link.href = props.src
-  link.download = `boleto-${props.title || 'loteria'}.jpg`
+  link.href = safeSrc.value
+  const safeName = sanitizeDownloadFilename(props.title)
+  const extension = getSafeImageExtension(safeSrc.value)
+  link.download = `boleto-${safeName}.${extension}`
   document.body.appendChild(link)
   link.click()
   document.body.removeChild(link)
@@ -19,7 +46,7 @@ const handleDownload = () => {
 
 <template>
   <Teleport to="body">
-    <div v-if="isOpen && src" class="fixed inset-0 z-[70] flex flex-col items-center justify-center p-2 sm:p-4 bg-gray-950/90 backdrop-blur-md">
+    <div v-if="isOpen && safeSrc" class="fixed inset-0 z-[70] flex flex-col items-center justify-center p-2 sm:p-4 bg-gray-950/90 backdrop-blur-md">
       <!-- Top Action Bar -->
       <div class="w-full max-w-4xl flex items-center justify-between p-3 text-white">
         <div class="flex items-center gap-2">
@@ -50,10 +77,10 @@ const handleDownload = () => {
       <!-- Main Image View -->
       <div class="relative flex-1 w-full max-w-4xl flex items-center justify-center overflow-auto p-2">
         <img
-          :src="src"
+          :src="safeSrc"
           :alt="title || 'Boleto de lotería'"
           class="max-h-[82vh] max-w-full rounded-2xl object-contain shadow-2xl border border-gray-800"
-        />
+        >
       </div>
     </div>
   </Teleport>

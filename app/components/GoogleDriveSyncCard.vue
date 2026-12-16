@@ -17,6 +17,7 @@ const {
   lastSummary,
   discoveredFiles,
   collaborators,
+  pendingInvite,
   isConnected,
   syncSettings,
   builtInClientId,
@@ -37,7 +38,9 @@ const {
   inviteCollaborator,
   syncNow,
   getInviteUrl,
-  applyInviteFromQuery
+  inspectInviteFromQuery,
+  confirmPendingInvite,
+  dismissPendingInvite
 } = useSharedDriveSync()
 
 // Local UI form and interaction state
@@ -50,6 +53,7 @@ const linkingFileId = ref<string | null>(null)
 const isLinkingManual = ref(false)
 const isSharingInvite = ref(false)
 const isRefreshingCollaborators = ref(false)
+const isConfirmingInvite = ref(false)
 const hasDiscoveredOnce = ref(false)
 const inviteBannerVisible = ref(false)
 
@@ -138,20 +142,10 @@ const formatSyncSummaryDescription = (summary: {
 onMounted(async () => {
   restoreSession()
 
-  const inviteResult = await applyInviteFromQuery(route.query as Record<string, unknown>)
-  if (inviteResult.applied) {
-    inviteBannerVisible.value = true
-    clientIdInput.value = syncSettings.value.clientId || ''
+  const { found } = inspectInviteFromQuery(route.query as Record<string, unknown>)
+  if (found) {
+    // Strip invite query params immediately without applying settings automatically
     await navigateTo('/settings', { replace: true })
-
-    toast.add({
-      title: 'Invitación de grupo aplicada',
-      description: isConnected.value
-        ? 'Archivo vinculado. Pulsa «Sincronizar ahora» para descargar los boletos compartidos.'
-        : 'Pulsa «Conectar con Google» para completar la vinculación del archivo compartido.',
-      color: 'info',
-      icon: 'i-heroicons-user-group'
-    })
   }
 
   if (isConnected.value && isLinked.value) {
@@ -159,9 +153,59 @@ onMounted(async () => {
   }
 })
 
+const handleConfirmPendingInvite = async () => {
+  if (isConfirmingInvite.value || !pendingInvite.value) return
+  isConfirmingInvite.value = true
+  try {
+    const result = await confirmPendingInvite()
+    if (!result.applied) return
+
+    clientIdInput.value = syncSettings.value.clientId || ''
+    inviteBannerVisible.value = !isConnected.value && Boolean(result.fileId)
+
+    toast.add({
+      title: 'Invitación aplicada',
+      description: result.fileId
+        ? (isConnected.value
+            ? 'Archivo vinculado. Sincronizando los boletos compartidos…'
+            : 'Archivo vinculado. Pulsa «Conectar con Google» para completar la sincronización.')
+        : 'Configuración de Google OAuth actualizada correctamente.',
+      color: 'success',
+      icon: 'i-heroicons-check-circle'
+    })
+
+    if (isConnected.value && isLinked.value) {
+      await handleSyncNow(false)
+      void refreshCollaborators()
+    }
+  } finally {
+    isConfirmingInvite.value = false
+  }
+}
+
+const handleDismissPendingInvite = () => {
+  dismissPendingInvite()
+  toast.add({
+    title: 'Invitación descartada',
+    description: 'No se ha modificado tu configuración actual de Google Drive.',
+    color: 'neutral',
+    icon: 'i-heroicons-information-circle'
+  })
+}
+
 const handleSaveClientId = async () => {
   const trimmed = clientIdInput.value.trim()
-  await saveClientId(trimmed)
+  const ok = await saveClientId(trimmed)
+  if (!ok) {
+    toast.add({
+      title: 'Client ID no válido',
+      description: lastError.value || 'El Client ID de Google OAuth no tiene un formato válido.',
+      color: 'error',
+      icon: 'i-heroicons-exclamation-triangle'
+    })
+    return
+  }
+
   toast.add({
     title: trimmed ? 'Client ID guardado' : 'Client ID borrado',
     description: trimmed
@@ -516,16 +560,112 @@ const handleUnlinkFile = async () => {
       </div>
     </div>
 
-    <!-- Invite Welcome Banner -->
+    <!-- Pending Invite Confirmation Panel -->
+    <div
+      v-if="pendingInvite"
+      class="p-4 rounded-2xl bg-amber-50/70 dark:bg-amber-950/25 border-2 border-amber-300 dark:border-amber-700/80 space-y-3"
+    >
+      <div class="flex items-start gap-2.5">
+        <UIcon
+          name="i-heroicons-user-group"
+          class="size-5 text-amber-700 dark:text-amber-300 shrink-0 mt-0.5"
+        />
+        <div class="min-w-0 space-y-1">
+          <h3 class="text-sm font-bold text-gray-900 dark:text-white leading-tight">
+            Invitación de grupo pendiente de confirmar
+          </h3>
+          <p class="text-xs text-gray-700 dark:text-gray-300 leading-relaxed">
+            Revisa los datos del enlace recibido antes de vincular este grupo a tu cuenta de Google Drive.
+          </p>
+        </div>
+      </div>
+
+      <!-- Incoming Invite Parameters -->
+      <div class="p-3 rounded-xl bg-white dark:bg-gray-900 border border-amber-200/80 dark:border-amber-800/60 space-y-2 text-xs">
+        <div v-if="pendingInvite.fileId" class="space-y-0.5">
+          <span class="block text-[11px] font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+            ID de archivo compartido
+          </span>
+          <code class="block font-mono text-[11px] text-gray-900 dark:text-gray-100 break-all">
+            {{ pendingInvite.fileId }}
+          </code>
+        </div>
+
+        <div v-if="pendingInvite.clientId" class="space-y-0.5">
+          <span class="block text-[11px] font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+            Client ID de Google OAuth
+            <span
+              v-if="pendingInvite.replacesExistingClientId"
+              class="normal-case font-medium text-amber-700 dark:text-amber-300"
+            >
+              (sustituirá tu Client ID actual)
+            </span>
+          </span>
+          <code class="block font-mono text-[11px] text-gray-900 dark:text-gray-100 break-all">
+            {{ pendingInvite.clientId }}
+          </code>
+        </div>
+      </div>
+
+      <!-- Explicit Security Warnings -->
+      <div
+        v-if="pendingInvite.replacesExistingFile"
+        class="flex items-start gap-2 p-2.5 rounded-xl bg-amber-100/90 dark:bg-amber-900/40 border border-amber-300 dark:border-amber-700/70 text-xs text-amber-900 dark:text-amber-200"
+      >
+        <UIcon name="i-heroicons-exclamation-triangle" class="size-4 shrink-0 mt-0.5 text-amber-700 dark:text-amber-300" />
+        <span>Ya tienes otro archivo vinculado. Si aceptas, se sustituirá por este archivo.</span>
+      </div>
+
+      <div
+        v-if="pendingInvite.clientId"
+        class="flex items-start gap-2 p-2.5 rounded-xl bg-amber-100/90 dark:bg-amber-900/40 border border-amber-300 dark:border-amber-700/70 text-xs text-amber-900 dark:text-amber-200"
+      >
+        <UIcon name="i-heroicons-exclamation-triangle" class="size-4 shrink-0 mt-0.5 text-amber-700 dark:text-amber-300" />
+        <span>Acepta este Client ID solo si confías en la persona que te envió el enlace.</span>
+      </div>
+
+      <!-- Built-in Client ID Preserved Note -->
+      <p
+        v-if="pendingInvite.clientIdIgnoredBecauseBuiltIn"
+        class="flex items-start gap-1.5 text-[11px] text-gray-600 dark:text-gray-400"
+      >
+        <UIcon name="i-heroicons-information-circle" class="size-4 shrink-0 mt-0.5 text-gray-500 dark:text-gray-400" />
+        <span>El enlace incluía un Client ID personalizado, pero se mantendrá el Client ID integrado de la aplicación.</span>
+      </p>
+
+      <!-- Confirmation Actions -->
+      <div class="flex flex-wrap items-center gap-2 pt-1">
+        <UButton
+          color="primary"
+          size="sm"
+          icon="i-heroicons-check"
+          label="Aceptar y vincular"
+          :loading="isConfirmingInvite"
+          class="font-bold"
+          @click="handleConfirmPendingInvite"
+        />
+        <UButton
+          color="neutral"
+          variant="outline"
+          size="sm"
+          icon="i-heroicons-x-mark"
+          label="Ignorar"
+          :disabled="isConfirmingInvite"
+          @click="handleDismissPendingInvite"
+        />
+      </div>
+    </div>
+
+    <!-- Post-Acceptance Reminder Banner -->
     <UAlert
-      v-if="inviteBannerVisible"
+      v-if="inviteBannerVisible && !pendingInvite"
       color="info"
       variant="soft"
       icon="i-heroicons-user-group"
-      title="Enlace de invitación detectado"
+      title="Invitación aplicada"
       :description="isConnected
-        ? 'Se ha preconfigurado el archivo compartido del grupo. Pulsa «Sincronizar ahora» para descargar los boletos compartidos.'
-        : 'Se ha preconfigurado el archivo compartido del grupo. Pulsa «Conectar con Google» para completar la vinculación y descargar los boletos compartidos.'"
+        ? 'Archivo compartido vinculado. Pulsa «Sincronizar ahora» para descargar los boletos compartidos.'
+        : 'Archivo compartido vinculado. Pulsa «Conectar con Google» para completar la sincronización y descargar los boletos compartidos.'"
     />
 
     <!-- Global Error Alert (when not linked yet or general auth error) -->
@@ -640,9 +780,9 @@ const handleUnlinkFile = async () => {
             En <em>Pantalla de consentimiento OAuth</em>, déjala en modo <strong>Pruebas (Testing)</strong> y añade los correos Gmail de los usuarios del grupo en <strong>Usuarios de prueba</strong> (hasta 100 cuentas, sin necesidad de verificación de Google).
           </li>
           <li>
-            En <em>Credenciales</em>, crea un <strong>ID de cliente de OAuth 2.0 (Aplicación web)</strong> y añade como <em>Origen de JavaScript autorizado</em>:
-            <code class="px-1.5 py-0.5 rounded bg-gray-200/70 dark:bg-gray-800 font-mono text-[11px]">https://redneck-vibecoding.github.io</code>
-            (y <code class="px-1.5 py-0.5 rounded bg-gray-200/70 dark:bg-gray-800 font-mono text-[11px]">http://localhost:3000</code> si pruebas en local).
+            En <em>Credenciales</em>, crea un <strong>ID de cliente de OAuth 2.0 (Aplicación web)</strong> y añade como <em>Origen de JavaScript autorizado</em> únicamente tu origen de producción:
+            <code class="px-1.5 py-0.5 rounded bg-gray-200/70 dark:bg-gray-800 font-mono text-[11px]">https://redneck-vibecoding.github.io</code>.
+            <strong>No añadas <code class="px-1.5 py-0.5 rounded bg-gray-200/70 dark:bg-gray-800 font-mono text-[11px]">http://localhost:3000</code> a tu Client ID de producción</strong>; si pruebas en local, usa un Client ID independiente para desarrollo.
           </li>
           <li>
             Pega el <strong>Client ID</strong> arriba (o configúralo en la variable <code class="px-1.5 py-0.5 rounded bg-gray-200/70 dark:bg-gray-800 font-mono text-[11px]">NUXT_PUBLIC_GOOGLE_CLIENT_ID</code> del repositorio).
@@ -656,11 +796,11 @@ const handleUnlinkFile = async () => {
       <template v-if="!isConnected">
         <div class="space-y-0.5">
           <p class="text-xs font-bold text-gray-800 dark:text-gray-200">
-            {{ needsReconnect ? 'Tu sesión de Google ha caducado' : 'Conecta tu cuenta de Google' }}
+            {{ needsReconnect ? 'Reconecta tu cuenta de Google' : 'Conecta tu cuenta de Google' }}
           </p>
           <p class="text-[11px] text-gray-500 dark:text-gray-400">
             {{ isConfigured
-              ? 'Autoriza el acceso a Google Drive para crear, vincular o sincronizar el archivo compartido.'
+              ? 'Por seguridad, la sesión de Google solo se mantiene en memoria mientras la app está abierta y no se guarda en el navegador. Puedes reconectarla en un clic.'
               : 'Guarda primero un Client ID de Google OAuth arriba para habilitar el inicio de sesión.' }}
           </p>
         </div>
@@ -686,6 +826,9 @@ const handleUnlinkFile = async () => {
             </p>
             <p v-if="syncSettings.userEmail" class="text-[11px] text-gray-500 dark:text-gray-400 truncate">
               {{ syncSettings.userEmail }}
+            </p>
+            <p class="text-[10px] text-gray-400 dark:text-gray-500">
+              Por seguridad, esta sesión solo se mantiene en memoria mientras la app permanece abierta.
             </p>
           </div>
         </div>
@@ -909,8 +1052,8 @@ const handleUnlinkFile = async () => {
           color="warning"
           variant="soft"
           icon="i-heroicons-exclamation-triangle"
-          title="Sesión de Google caducada"
-          description="Pulsa «Sincronizar ahora» o «Conectar con Google» para renovar el acceso."
+          title="Reconecta tu sesión de Google"
+          description="Por seguridad, la sesión vive solo en memoria mientras la app está abierta. Pulsa «Sincronizar ahora» o «Conectar con Google» para reconectar en un clic."
         />
 
         <UAlert
