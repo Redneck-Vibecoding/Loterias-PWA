@@ -213,72 +213,72 @@
     "title": "Política de Privacidad",
     "local_first": {
       "title": "1. Ausencia de Servidores (Local-First)",
-      "p1": "Cuánto llevo gastao está diseñado con una filosofía <strong>Local-First</strong>. Esto significa que no disponemos de servidores centrales, bases de datos en la nube ni ningún sistema para recopilar, almacenar o procesar sus datos.",
-      "p2": "La totalidad de la información que introduce en la aplicación se almacena <strong>exclusivamente en su dispositivo</strong> (ordenador, tableta o móvil) utilizando las tecnologías del navegador (IndexedDB)."
+      "p1": "LotoControl está diseñado con una filosofía Local-First. Esto significa que no disponemos de servidores centrales, bases de datos en la nube ni ningún sistema para recopilar, almacenar o procesar sus datos.",
+      "p2": "La totalidad de la información que introduce en la aplicación se almacena exclusivamente en su dispositivo (ordenador, tableta o móvil) utilizando las tecnologías del navegador (IndexedDB)."
     },
     "responsibility": {
       "title": "2. Responsabilidad del Usuario y Seguridad",
-      "p1": "Dado que no tenemos acceso a sus datos, <strong>no podemos recuperarlos</strong> en caso de pérdida, robo del dispositivo o borrado accidental del navegador.",
+      "p1": "Dado que no tenemos acceso a sus datos, no podemos recuperarlos en caso de pérdida, robo del dispositivo o borrado accidental del navegador.",
       "p2": "Por lo tanto, es su responsabilidad exclusiva:",
       "li1": "Mantener la seguridad física y lógica de su dispositivo.",
-      "li2": "Realizar <strong>copias de seguridad</strong> periódicas (Configuración > Exportar Config/Datos).",
-      "li3": "Utilizar la opción de <strong>encriptación</strong> al exportar las copias de seguridad para proteger los datos sensibles en caso de compartir el archivo."
+      "li2": "Realizar copias de seguridad periódicas (Ajustes > Copia de Seguridad).",
+      "li3": "Utilizar la opción de cifrado con contraseña (AES-256-GCM) al exportar las copias de seguridad para proteger sus datos si almacena o comparte el archivo."
     },
     "stored_data": {
       "title": "3. Datos Almacenados",
       "p1": "La aplicación guarda localmente la siguiente información necesaria para su funcionamiento:",
-      "li1": "Datos de configuración y preferencias.",
-      "li2": "Registro de compras, desgloses y tickets escaneados.",
-      "li3": "Preferencias de configuración (tema, presupuesto).",
-      "li4": "Tokens de acceso o claves configuradas por el usuario (si aplica).",
-      "li5": "Claves opcionales (OpenAI Vision API)."
+      "li1": "Preferencias de configuración (presupuesto mensual, organización preferida, moneda y tema).",
+      "li2": "Registro de boletos de lotería (juegos, números, importes, premios, notas y estado).",
+      "li3": "Fotografías de boletos adjuntas almacenadas localmente en IndexedDB.",
+      "li4": "Configuración opcional de sincronización compartida con Google Drive (ID de cliente OAuth e ID del archivo vinculado, sin guardar tokens de acceso de forma persistente).",
+      "li5": "Caché local de resultados oficiales de sorteos y metadatos de sincronización compartida."
     },
     "third_party": {
       "title": "4. Servicios de Terceros",
-      "p1": "Aunque Cuánto llevo gastao no tiene servidores propios, la aplicación puede conectarse directamente desde su navegador a servicios de terceros si activa estas funcionalidades:",
-      "google_calendar": {
-        "title": "Google Calendar API",
-        "description": "Se utiliza únicamente si conecta su calendario para leer eventos. La conexión se realiza directamente entre su navegador y Google."
+      "p1": "Aunque LotoControl no tiene servidores propios, la aplicación puede conectarse directamente desde su navegador a servicios externos si decide activar funcionalidades opcionales:",
+      "google_drive": {
+        "title": "Google Drive API y Google Identity Services (opcional)",
+        "description": "Se utiliza únicamente si conecta su cuenta de Google para sincronizar boletos compartidos mediante un archivo JSON en su propio Google Drive. La comunicación se realiza directamente entre su navegador y Google."
       },
-      "google_maps": {
-        "title": "Google Maps API",
-        "description": "Si configura su clave API, se utilizará para calcular distancias o ubicaciones."
+      "draw_results": {
+        "title": "Resultados Oficiales y OCR Local",
+        "description": "Los resultados de sorteos se cargan de forma estática en solo lectura sin enviar sus boletos. El reconocimiento óptico de caracteres (OCR) se ejecuta localmente en su navegador para que las fotos de sus boletos nunca salgan de su dispositivo."
       }
     },
     "deletion": {
       "title": "5. Eliminación de Datos",
-      "p1": "Tiene el control absoluto sobre sus datos. Puede eliminar toda la información almacenada por Cuánto llevo gastao en cualquier momento simplemente:",
-      "li1": "Utilizando la opción \"Borrar todos los datos\" en el apartado de mantenimiento de la Configuración.",
-      "li2": "O bien, limpiando los datos de sitios web (cookies y almacenamiento local) desde las opciones de su navegador."
+      "p1": "Tiene el control absoluto sobre sus datos. Puede eliminar toda la información almacenada por LotoControl en cualquier momento simplemente:",
+      "li1": "Utilizando la opción \"Borrar Todos los Boletos\" en el apartado de Mantenimiento de Datos de Ajustes.",
+      "li2": "O bien, limpiando los datos de sitios web (IndexedDB y almacenamiento local) desde las opciones de su navegador."
     },
     "contact": {
       "title": "6. Contacto",
-      "p1": "Si tiene dudas sobre esta política o el funcionamiento técnico de la aplicación, puede abrir una incidencia o discusión en el repositorio oficial de <a href=\"https://github.com/Redneck-Vibecoding/cuanto-llevo-gastao\" target=\"_blank\" class=\"text-primary-500 hover:underline\">GitHub</a>."
+      "p1": "Si tiene dudas sobre esta política o el funcionamiento técnico de la aplicación, puede abrir una incidencia o discusión en el repositorio oficial:"
     }
   },
   "terms": {
     "title": "Condiciones Generales del Servicio",
     "nature": {
       "title": "1. Naturaleza del Servicio",
-      "p1": "<strong>Cuánto llevo gastao</strong> es un proyecto de software libre y de código abierto (<a href=\"https://github.com/Redneck-Vibecoding/cuanto-llevo-gastao\" target=\"_blank\" class=\"text-primary-500 hover:underline\">GitHub</a>) desarrollado y distribuido de manera totalmente gratuita y sin ánimo de lucro.",
-      "p2": "El objetivo de este software es proporcionar una herramienta de utilidad para el control inteligente de compras y gastos de supermercado, pero no constituye un servicio profesional ni comercial."
+      "p1": "LotoControl es un proyecto de software libre y de código abierto desarrollado y distribuido de manera totalmente gratuita y sin ánimo de lucro. Código fuente disponible en:",
+      "p2": "El objetivo de este software es proporcionar una herramienta de utilidad para el control personal de boletos de lotería (ONLAE/SELAE, ONCE y otros sorteos), gastos y premios, pero no constituye un servicio oficial, profesional ni comercial."
     },
     "beta": {
       "title": "2. Estado de desarrollo (Beta)",
-      "p1": "Esta aplicación se encuentra actualmente en fase <strong>BETA</strong> y se considera una \"prueba de concepto\". Esto significa que el software está todavía en desarrollo activo, puede contener errores, funcionalidades incompletas o sufrir cambios significativos sin previo aviso."
+      "p1": "Esta aplicación se encuentra en desarrollo activo y fase BETA. Esto significa que el software puede contener errores, funcionalidades incompletas o sufrir cambios significativos sin previo aviso."
     },
     "disclaimer": {
       "title": "3. Exención de Garantías y Responsabilidad",
-      "p1": "El software se ofrece \"TAL CUAL\" (<strong>\"AS IS\"</strong>), sin ningún tipo de garantía, expresa o implícita, incluyendo, pero sin limitarse a, garantías de comerciabilidad, idoneidad para un propósito particular o no infracción.",
+      "p1": "El software se ofrece \"TAL CUAL\" (\"AS IS\"), sin ningún tipo de garantía, expresa o implícita, incluyendo, pero sin limitarse a, garantías de comerciabilidad, idoneidad para un propósito particular o no infracción.",
       "p2": "En ningún caso los autores o titulares de los derechos de autor serán responsables de ninguna reclamación, daño u otra responsabilidad, ya sea en una acción contractual, agravio o de otro modo, que surja de, fuera de o en conexión con el software o el uso u otras relaciones con el software.",
-      "warning": "<strong>Importante:</strong> El usuario es el único responsable de la veracidad de los datos introducidos y de realizar copias de seguridad periódicas. Cuánto llevo gastao no guarda ningún dato en sus servidores y no se hace responsable de la pérdida de datos almacenados localmente en el dispositivo del usuario."
+      "warning": "Importante: El usuario es el único responsable de comprobar sus premios frente a los resultados oficiales (SELAE, ONCE u organismo correspondiente), de la veracidad de los datos introducidos y de realizar copias de seguridad periódicas. LotoControl no guarda ningún dato en servidores propios y no se hace responsable de la pérdida de datos almacenados localmente en el dispositivo del usuario."
     },
     "privacy": {
       "title": "4. Privacidad y Datos",
-      "p1": "Cuánto llevo gastao funciona bajo una filosofía <strong>Local-First</strong>. Todos los datos que introduzca (compras, tickets, presupuesto, datos personales) se guardan exclusivamente en su navegador (IndexedDB).",
-      "p2": "No se envía ninguna información a servidores de terceros, con la excepción de:",
-      "li1": "El uso de la API de OpenAI si decide usar la extracción inteligente de tickets con IA (la comunicación es directa entre su navegador y OpenAI).",
-      "li2": "El uso de la API de Google Maps si configura su clave para el autocompletado de ubicaciones de supermercados."
+      "p1": "LotoControl funciona bajo una filosofía Local-First. Todos los datos que introduzca (boletos, fotografías, presupuesto y preferencias) se guardan exclusivamente en su navegador (IndexedDB).",
+      "p2": "No se envía ninguna información a servidores externos, con la excepción de:",
+      "li1": "La sincronización opcional de boletos compartidos a través de Google Drive si decide conectar su cuenta de Google (la comunicación es directa entre su navegador y Google).",
+      "li2": "La descarga en solo lectura de resultados de sorteos y recursos locales de OCR, sin enviar nunca sus boletos ni sus fotografías."
     },
     "license": {
       "title": "5. Licencia",
@@ -470,7 +470,7 @@
     },
     "topics": {
       "about": {
-        "title": "Sobre Cuánto llevo gastao",
+        "title": "Sobre LotoControl",
         "description": "Filosofía local, privacidad y cómo funcionan tus datos."
       },
       "pwa": {

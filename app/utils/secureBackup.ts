@@ -4,7 +4,6 @@ interface SettingsSnapshot {
   monthlyBudget?: number
   defaultOrganization?: string
   currency?: string
-  openAiApiKey?: string
   locale?: string
   [key: string]: unknown
 }
@@ -119,12 +118,12 @@ export const decryptBackup = async (password: string, backup: EncryptedBackup): 
 }
 
 export const isEncryptedBackup = (data: unknown): data is EncryptedBackup => {
-  if (typeof data !== 'object' || data === null) return false
+  if (typeof data !== 'object' || data === null || Array.isArray(data)) return false
   const record = data as Record<string, unknown>
   return (
-    'ciphertext' in record &&
-    'iv' in record &&
-    'salt' in record &&
-    'version' in record
+    typeof record.ciphertext === 'string' &&
+    typeof record.iv === 'string' &&
+    typeof record.salt === 'string' &&
+    typeof record.version === 'number'
   )
 }

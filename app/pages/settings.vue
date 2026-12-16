@@ -4,7 +4,15 @@ import {
   getDatabaseUsageStats,
   type AppDatabaseUsageStats
 } from '~/utils/appDatabase'
+import { sanitizeImportedBackup } from '~/utils/backupValidation'
 import type { LotteryOrganization } from '~/utils/lotteryGames'
+import {
+  decryptBackup,
+  encryptBackup,
+  isEncryptedBackup,
+  type BackupPayload,
+  type EncryptedBackup
+} from '~/utils/secureBackup'
 import { DEFAULT_GITHUB_PAGES_URL, getAppShareUrl, shareApp } from '~/utils/shareApp'
 
 const lotteryStore = useLotteryStore()
@@ -58,37 +66,133 @@ const handleClearAll = async () => {
   }
 }
 
-// Backup Export
-const handleExportBackup = () => {
-  const data = {
-    app: 'LotoControl PWA',
-    version: '1.0.0',
-    exportedAt: new Date().toISOString(),
-    tickets: tickets.value,
-    settings: settingsStore.$state
-  }
+// Backup Export (optional AES-256-GCM encryption)
+const showEncryptOption = ref(false)
+const exportPassword = ref('')
+const isExportingBackup = ref(false)
 
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+const toggleEncryptOption = () => {
+  showEncryptOption.value = !showEncryptOption.value
+  if (!showEncryptOption.value) {
+    exportPassword.value = ''
+  }
+}
+
+const downloadJsonFile = (payload: unknown, filename: string) => {
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `lotocontrol-backup-${new Date().toISOString().slice(0, 10)}.json`
+  a.download = filename
   document.body.appendChild(a)
   a.click()
   document.body.removeChild(a)
   URL.revokeObjectURL(url)
-
-  toast.add({
-    title: 'Copia exportada',
-    description: 'Archivo JSON descargado correctamente',
-    color: 'success'
-  })
 }
 
-// Backup Import
+const handleExportBackup = async () => {
+  if (isExportingBackup.value) return
+  isExportingBackup.value = true
+
+  try {
+    const data: BackupPayload = {
+      app: 'LotoControl PWA',
+      version: '1.0.0',
+      exportedAt: new Date().toISOString(),
+      tickets: tickets.value,
+      settings: {
+        monthlyBudget: settingsStore.monthlyBudget,
+        defaultOrganization: settingsStore.defaultOrganization,
+        currency: settingsStore.currency,
+        googleDriveSync: { ...settingsStore.googleDriveSync }
+      }
+    }
+
+    const dateStamp = new Date().toISOString().slice(0, 10)
+    const password = exportPassword.value
+
+    if (password.length > 0) {
+      const encrypted = await encryptBackup(password, data)
+      downloadJsonFile(encrypted, `lotocontrol-backup-${dateStamp}-cifrado.json`)
+      exportPassword.value = ''
+      showEncryptOption.value = false
+      toast.add({
+        title: 'Copia cifrada exportada',
+        description: 'Archivo JSON protegido con AES-256-GCM descargado correctamente',
+        color: 'success'
+      })
+    } else {
+      downloadJsonFile(data, `lotocontrol-backup-${dateStamp}.json`)
+      toast.add({
+        title: 'Copia exportada',
+        description: 'Archivo JSON descargado correctamente',
+        color: 'success'
+      })
+    }
+  } catch (err) {
+    console.error('Export error:', err)
+    toast.add({
+      title: 'Error al exportar',
+      description: 'No se pudo generar la copia de seguridad',
+      color: 'error'
+    })
+  } finally {
+    isExportingBackup.value = false
+  }
+}
+
+// Backup Import (strict sanitization + inline encrypted unlock)
 const fileInputRef = ref<HTMLInputElement | null>(null)
+const pendingEncryptedBackup = ref<EncryptedBackup | null>(null)
+const pendingEncryptedFileName = ref('')
+const importPassword = ref('')
+const importPasswordError = ref('')
+const isDecryptingBackup = ref(false)
+
 const handleImportClick = () => {
   fileInputRef.value?.click()
+}
+
+const handleCancelEncryptedImport = () => {
+  pendingEncryptedBackup.value = null
+  pendingEncryptedFileName.value = ''
+  importPassword.value = ''
+  importPasswordError.value = ''
+}
+
+const applyImportedPayload = async (payload: unknown): Promise<boolean> => {
+  const sanitized = sanitizeImportedBackup(payload)
+  if (!sanitized) {
+    toast.add({
+      title: 'Error de formato',
+      description: 'El archivo no contiene un formato de copia válido',
+      color: 'error'
+    })
+    return false
+  }
+
+  for (const ticket of sanitized.tickets) {
+    await lotteryStore.saveTicket(ticket)
+  }
+
+  if (sanitized.settings) {
+    await settingsStore.loadSettings(sanitized.settings)
+    monthlyBudgetInput.value = String(settingsStore.monthlyBudget || 50)
+    selectedOrg.value = settingsStore.defaultOrganization || 'onlae'
+  }
+
+  await loadStorageStats()
+
+  const importedCount = sanitized.tickets.length
+  const skippedCount = sanitized.skippedTickets
+  toast.add({
+    title: 'Copia restaurada',
+    description: skippedCount > 0
+      ? `Se han importado ${importedCount} boletos (${skippedCount} omitidos por formato no válido)`
+      : `Se han importado ${importedCount} boletos con éxito`,
+    color: skippedCount > 0 ? 'warning' : 'success'
+  })
+  return true
 }
 
 const handleFileSelected = async (e: Event) => {
@@ -98,27 +202,23 @@ const handleFileSelected = async (e: Event) => {
 
   try {
     const text = await file.text()
-    const parsed = JSON.parse(text)
-    if (parsed.tickets && Array.isArray(parsed.tickets)) {
-      for (const t of parsed.tickets) {
-        await lotteryStore.saveTicket(t)
-      }
-      if (parsed.settings) {
-        await settingsStore.loadSettings(parsed.settings)
-      }
-      await loadStorageStats()
+    const parsed: unknown = JSON.parse(text)
+
+    if (isEncryptedBackup(parsed)) {
+      pendingEncryptedBackup.value = parsed
+      pendingEncryptedFileName.value = file.name
+      importPassword.value = ''
+      importPasswordError.value = ''
       toast.add({
-        title: 'Copia restaurada',
-        description: `Se han importado ${parsed.tickets.length} boletos con éxito`,
-        color: 'success'
+        title: 'Copia cifrada detectada',
+        description: 'Introduce la contraseña para descifrar e importar la copia',
+        color: 'info'
       })
-    } else {
-      toast.add({
-        title: 'Error de formato',
-        description: 'El archivo no contiene un formato de copia válido',
-        color: 'error'
-      })
+      return
     }
+
+    handleCancelEncryptedImport()
+    await applyImportedPayload(parsed)
   } catch (err) {
     console.error('Import error:', err)
     toast.add({
@@ -128,6 +228,34 @@ const handleFileSelected = async (e: Event) => {
     })
   } finally {
     input.value = ''
+  }
+}
+
+const handleUnlockEncryptedBackup = async () => {
+  if (!pendingEncryptedBackup.value || isDecryptingBackup.value) return
+  if (!importPassword.value) {
+    importPasswordError.value = 'Introduce la contraseña para descifrar el archivo'
+    return
+  }
+
+  isDecryptingBackup.value = true
+  importPasswordError.value = ''
+  try {
+    const decrypted = await decryptBackup(importPassword.value, pendingEncryptedBackup.value)
+    const applied = await applyImportedPayload(decrypted)
+    if (applied) {
+      handleCancelEncryptedImport()
+    }
+  } catch (err) {
+    console.error('Decrypt error:', err)
+    importPasswordError.value = 'Contraseña incorrecta o archivo cifrado no válido'
+    toast.add({
+      title: 'No se pudo descifrar',
+      description: 'Comprueba la contraseña e inténtalo de nuevo',
+      color: 'error'
+    })
+  } finally {
+    isDecryptingBackup.value = false
   }
 }
 
@@ -179,7 +307,7 @@ const handleShareApp = async () => {
 
 <template>
   <div class="max-w-3xl mx-auto space-y-6">
-    <input ref="fileInputRef" type="file" accept=".json" class="hidden" @change="handleFileSelected" />
+    <input ref="fileInputRef" type="file" accept=".json" class="hidden" @change="handleFileSelected">
 
     <!-- App Version Identifier -->
     <div class="rounded-3xl bg-gradient-to-r from-brand-700 via-brand-600 to-brand-800 text-white p-4 sm:p-5 shadow-md flex flex-col gap-3">
@@ -251,7 +379,7 @@ const handleShareApp = async () => {
               type="text"
               inputmode="decimal"
               class="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm font-bold text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
-            />
+            >
             <span class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 font-bold">€</span>
           </div>
           <p class="text-[11px] text-gray-400">Te ayuda a comparar tu gasto acumulado mensual</p>
@@ -318,16 +446,55 @@ const handleShareApp = async () => {
         </div>
         <div>
           <h2 class="text-base font-bold text-gray-900 dark:text-white">Copia de Seguridad (Backup)</h2>
-          <p class="text-xs text-gray-500 dark:text-gray-400">Exporta e importa tus boletos en archivo JSON seguro</p>
+          <p class="text-xs text-gray-500 dark:text-gray-400">Exporta e importa tus boletos en archivo JSON con cifrado opcional</p>
         </div>
       </div>
 
-      <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-2">
+      <!-- Optional AES-256-GCM Password Protection -->
+      <div class="rounded-2xl bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-700/70 p-3.5 space-y-3">
+        <button
+          type="button"
+          class="w-full flex items-center justify-between gap-2 text-left text-xs font-bold text-gray-700 dark:text-gray-200 cursor-pointer"
+          @click="toggleEncryptOption"
+        >
+          <span class="inline-flex items-center gap-2">
+            <UIcon name="i-heroicons-lock-closed" class="size-4 text-emerald-600 dark:text-emerald-400" />
+            <span>Proteger copia con contraseña (AES-256-GCM)</span>
+          </span>
+          <UIcon
+            :name="showEncryptOption ? 'i-heroicons-chevron-up' : 'i-heroicons-chevron-down'"
+            class="size-4 text-gray-400 shrink-0"
+          />
+        </button>
+
+        <div v-if="showEncryptOption" class="space-y-1.5 pt-1">
+          <label
+            for="backup-export-password"
+            class="block text-[11px] font-semibold text-gray-600 dark:text-gray-300"
+          >
+            Contraseña para cifrar la exportación (opcional)
+          </label>
+          <input
+            id="backup-export-password"
+            v-model="exportPassword"
+            type="password"
+            autocomplete="new-password"
+            placeholder="Déjalo vacío para exportar sin cifrar"
+            class="w-full px-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
+          >
+          <p class="text-[11px] text-gray-500 dark:text-gray-400">
+            El cifrado se realiza localmente en tu navegador. Si olvidas la contraseña no podrás recuperar el archivo.
+          </p>
+        </div>
+      </div>
+
+      <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">
         <UButton
           color="neutral"
           variant="outline"
-          icon="i-heroicons-arrow-down-tray"
-          label="Exportar Copia (JSON)"
+          :icon="exportPassword.length > 0 ? 'i-heroicons-lock-closed' : 'i-heroicons-arrow-down-tray'"
+          :label="exportPassword.length > 0 ? 'Exportar Copia Cifrada (JSON)' : 'Exportar Copia (JSON)'"
+          :loading="isExportingBackup"
           @click="handleExportBackup"
         />
 
@@ -339,6 +506,75 @@ const handleShareApp = async () => {
           @click="handleImportClick"
         />
       </div>
+
+      <!-- Inline Unlock Box for Encrypted Backups -->
+      <form
+        v-if="pendingEncryptedBackup"
+        class="rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 p-4 space-y-3"
+        @submit.prevent="handleUnlockEncryptedBackup"
+      >
+        <div class="flex items-start justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <UIcon name="i-heroicons-shield-check" class="size-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <div>
+              <p class="text-xs font-bold text-gray-900 dark:text-white">
+                Copia cifrada pendiente de descifrado
+              </p>
+              <p class="text-[11px] text-gray-600 dark:text-gray-300 break-all">
+                {{ pendingEncryptedFileName }}
+              </p>
+            </div>
+          </div>
+          <UButton
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            icon="i-heroicons-x-mark"
+            aria-label="Cancelar importación cifrada"
+            @click="handleCancelEncryptedImport"
+          />
+        </div>
+
+        <div class="space-y-1.5">
+          <label
+            for="backup-import-password"
+            class="block text-[11px] font-semibold text-gray-700 dark:text-gray-300"
+          >
+            Contraseña de la copia cifrada
+          </label>
+          <input
+            id="backup-import-password"
+            v-model="importPassword"
+            type="password"
+            autocomplete="current-password"
+            placeholder="Introduce la contraseña para descifrar"
+            class="w-full px-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-emerald-300 dark:border-emerald-700 text-sm text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-emerald-500"
+          >
+          <p v-if="importPasswordError" class="text-xs font-medium text-red-600 dark:text-red-400">
+            {{ importPasswordError }}
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <UButton
+            type="submit"
+            color="primary"
+            size="sm"
+            icon="i-heroicons-shield-check"
+            label="Descifrar e Importar"
+            :loading="isDecryptingBackup"
+          />
+          <UButton
+            type="button"
+            color="neutral"
+            variant="ghost"
+            size="sm"
+            icon="i-heroicons-x-mark"
+            label="Cancelar"
+            @click="handleCancelEncryptedImport"
+          />
+        </div>
+      </form>
     </div>
 
     <!-- 4. STORAGE & OFFLINE PERSISTENCE INFO -->

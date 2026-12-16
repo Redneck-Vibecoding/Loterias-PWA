@@ -42,15 +42,15 @@ export interface SettingsState {
   monthlyBudget: number
   defaultOrganization: LotteryOrganization
   currency: string
-  openAiApiKey?: string
   googleDriveSync: GoogleDriveSyncSettings
 }
 
-const toPlainSettingsSnapshot = (state: SettingsState): AppSettingsSnapshot & { openAiApiKey?: string } => ({
+const VALID_ORGANIZATIONS = new Set<LotteryOrganization>(['onlae', 'once', 'otros'])
+
+const toPlainSettingsSnapshot = (state: SettingsState): AppSettingsSnapshot => ({
   monthlyBudget: state.monthlyBudget,
   defaultOrganization: state.defaultOrganization,
   currency: state.currency,
-  ...(state.openAiApiKey !== undefined ? { openAiApiKey: state.openAiApiKey } : {}),
   googleDriveSync: { ...state.googleDriveSync }
 })
 
@@ -59,7 +59,6 @@ export const useSettingsStore = defineStore('settings', {
     monthlyBudget: 50,
     defaultOrganization: 'onlae',
     currency: '€',
-    openAiApiKey: '',
     googleDriveSync: { ...DEFAULT_GOOGLE_DRIVE_SYNC_SETTINGS }
   }),
   actions: {
@@ -84,10 +83,15 @@ export const useSettingsStore = defineStore('settings', {
       await persistSettings(toPlainSettingsSnapshot(this.$state))
     },
     async loadSettings(settings: Partial<SettingsState> & Record<string, unknown>) {
-      if (typeof settings.monthlyBudget === 'number') this.monthlyBudget = settings.monthlyBudget
-      if (typeof settings.defaultOrganization === 'string') this.defaultOrganization = settings.defaultOrganization as LotteryOrganization
-      if (typeof settings.currency === 'string') this.currency = settings.currency
-      if (typeof settings.openAiApiKey === 'string') this.openAiApiKey = settings.openAiApiKey
+      if (typeof settings.monthlyBudget === 'number' && Number.isFinite(settings.monthlyBudget) && settings.monthlyBudget > 0) {
+        this.monthlyBudget = settings.monthlyBudget
+      }
+      if (typeof settings.defaultOrganization === 'string' && VALID_ORGANIZATIONS.has(settings.defaultOrganization as LotteryOrganization)) {
+        this.defaultOrganization = settings.defaultOrganization as LotteryOrganization
+      }
+      if (typeof settings.currency === 'string' && settings.currency.trim()) {
+        this.currency = settings.currency.trim()
+      }
       if (settings.googleDriveSync && typeof settings.googleDriveSync === 'object') {
         this.googleDriveSync = normalizeGoogleDriveSyncSettings(settings.googleDriveSync)
       }

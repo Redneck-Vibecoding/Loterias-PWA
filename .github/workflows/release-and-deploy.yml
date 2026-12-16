@@ -8,11 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
-  issues: write
-  pull-requests: write
-  pages: write
-  id-token: write
+  contents: read
 
 # Scope concurrency per workflow + ref so runs on different branches/PRs do
 # not cancel each other. Without this, the single static "pages" group caused
@@ -25,15 +21,19 @@ jobs:
   release:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
     outputs:
       released: ${{ steps.sr.outputs.new_release_published }}
       version: ${{ steps.sr.outputs.new_release_version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 20
           cache: npm
@@ -53,7 +53,7 @@ jobs:
         id: sr
         if: github.ref == 'refs/heads/main'
         continue-on-error: true
-        uses: cycjimmy/semantic-release-action@v4
+        uses: cycjimmy/semantic-release-action@16ca923e6ccbb50770c415a0ccd43709a8c5f7a4 # v4
         with:
           extra_plugins: |
             @semantic-release/git
@@ -65,13 +65,15 @@ jobs:
     needs: release
     if: needs.release.result == 'success'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.ref }}
           fetch-depth: 0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 20
           cache: npm
@@ -82,9 +84,9 @@ jobs:
         run: |
           RAW_TAG="$(git describe --tags --abbrev=0 2>/dev/null || true)"
           BASE_VERSION="${RAW_TAG#v}"
-          export NUXT_PUBLIC_APP_VERSION="${{ needs.release.outputs.version }}"
+          export NUXT_PUBLIC_APP_VERSION="$RELEASE_VERSION"
           if [ -z "$NUXT_PUBLIC_APP_VERSION" ]; then
-            if [ "${{ github.ref }}" != "refs/heads/main" ]; then
+            if [ "$GITHUB_REF_VALUE" != "refs/heads/main" ]; then
               if [ -n "$RAW_TAG" ]; then
                 COMMITS_AHEAD="$(git rev-list "${RAW_TAG}..HEAD" --count 2>/dev/null || echo 0)"
               else
@@ -97,14 +99,14 @@ jobs:
             fi
           fi
           export NUXT_PUBLIC_APP_RELEASE_DATE="$(TZ=Europe/Madrid date +'%Y-%m-%d')"
-          if [ -n "${{ vars['NUXT_APP_BASE_URL'] }}" ]; then
+          if [ -n "$CUSTOM_BASE_URL" ]; then
             # Ensure leading and trailing slashes
-            BASE_URL="${{ vars['NUXT_APP_BASE_URL'] }}"
-            [[ "${BASE_URL}" != /* ]] && BASE_URL="/${BASE_URL}"
-            [[ "${BASE_URL}" != */ ]] && BASE_URL="${BASE_URL}/"
+            BASE_URL="$CUSTOM_BASE_URL"
+            [[ "$BASE_URL" != /* ]] && BASE_URL="/${BASE_URL}"
+            [[ "$BASE_URL" != */ ]] && BASE_URL="${BASE_URL}/"
             export NUXT_APP_BASE_URL="$BASE_URL"
           else
-            export NUXT_APP_BASE_URL="/${{ github.event.repository.name || 'Loterias-PWA' }}/"
+            export NUXT_APP_BASE_URL="/${REPO_NAME:-Loterias-PWA}/"
           fi
           echo "Building version=$NUXT_PUBLIC_APP_VERSION date=$NUXT_PUBLIC_APP_RELEASE_DATE base=$NUXT_APP_BASE_URL"
           npm run generate
@@ -112,15 +114,22 @@ jobs:
           NODE_OPTIONS: '--max-old-space-size=4096'
           NITRO_PRESET: github-pages
           NUXT_PUBLIC_GOOGLE_CLIENT_ID: ${{ vars['NUXT_PUBLIC_GOOGLE_CLIENT_ID'] }}
+          RELEASE_VERSION: ${{ needs.release.outputs.version }}
+          GITHUB_REF_VALUE: ${{ github.ref }}
+          CUSTOM_BASE_URL: ${{ vars['NUXT_APP_BASE_URL'] }}
+          REPO_NAME: ${{ github.event.repository.name || 'Loterias-PWA' }}
 
       - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         with:
           path: .output/public
 
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -131,15 +140,17 @@ jobs:
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
 
   ci:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 20
           cache: npm
@@ -158,16 +169,18 @@ jobs:
       - name: Build (Nuxt generate)
         run: |
           export NUXT_PUBLIC_APP_VERSION="0.0.0-pr"
-          if [ -n "${{ vars['NUXT_APP_BASE_URL'] }}" ]; then
+          if [ -n "$CUSTOM_BASE_URL" ]; then
             # Ensure leading and trailing slashes
-            BASE_URL="${{ vars['NUXT_APP_BASE_URL'] }}"
-            [[ "${BASE_URL}" != /* ]] && BASE_URL="/${BASE_URL}"
-            [[ "${BASE_URL}" != */ ]] && BASE_URL="${BASE_URL}/"
+            BASE_URL="$CUSTOM_BASE_URL"
+            [[ "$BASE_URL" != /* ]] && BASE_URL="/${BASE_URL}"
+            [[ "$BASE_URL" != */ ]] && BASE_URL="${BASE_URL}/"
             export NUXT_APP_BASE_URL="$BASE_URL"
           else
-            export NUXT_APP_BASE_URL="/${{ github.event.repository.name || 'Loterias-PWA' }}/"
+            export NUXT_APP_BASE_URL="/${REPO_NAME:-Loterias-PWA}/"
           fi
           npm run generate
         env:
           NODE_OPTIONS: '--max-old-space-size=4096'
           NITRO_PRESET: github-pages
+          CUSTOM_BASE_URL: ${{ vars['NUXT_APP_BASE_URL'] }}
+          REPO_NAME: ${{ github.event.repository.name || 'Loterias-PWA' }}

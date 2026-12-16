@@ -213,72 +213,72 @@
     "title": "Privacy Policy",
     "local_first": {
       "title": "1. No Servers (Local-First)",
-      "p1": "Cuánto llevo gastao is designed with a <strong>Local-First</strong> philosophy. This means we have no central servers, cloud databases, or systems to collect, store, or process your data.",
-      "p2": "All information entered into the application is stored <strong>exclusively on your device</strong> (computer, tablet, or mobile) using browser technologies (IndexedDB)."
+      "p1": "LotoControl is designed with a Local-First philosophy. This means we have no central servers, cloud databases, or systems to collect, store, or process your data.",
+      "p2": "All information entered into the application is stored exclusively on your device (computer, tablet, or mobile) using browser technologies (IndexedDB)."
     },
     "responsibility": {
       "title": "2. User Responsibility and Security",
-      "p1": "Since we do not have access to your data, <strong>we cannot recover it</strong> in case of loss, device theft, or accidental browser deletion.",
+      "p1": "Since we do not have access to your data, we cannot recover it in case of loss, device theft, or accidental browser deletion.",
       "p2": "Therefore, it is your sole responsibility to:",
       "li1": "Maintain the physical and logical security of your device.",
-      "li2": "Perform regular <strong>backups</strong> (Settings > Export Config/Data).",
-      "li3": "Use the <strong>encryption</strong> option when exporting backups to protect sensitive data if sharing the file."
+      "li2": "Perform regular backups (Settings > Backup).",
+      "li3": "Use the password encryption option (AES-256-GCM) when exporting backups to protect your data if you store or share the file."
     },
     "stored_data": {
       "title": "3. Stored Data",
       "p1": "The application locally stores the following information necessary for its operation:",
-      "li1": "Configuration data and preferences.",
-      "li2": "Purchases record, item breakdowns, and scanned receipts.",
-      "li3": "Configuration preferences (theme, budget).",
-      "li4": "Access tokens or user-configured keys (if applicable).",
-      "li5": "Optional keys (OpenAI Vision API)."
+      "li1": "Configuration preferences (monthly budget, preferred organization, currency, and theme).",
+      "li2": "Lottery tickets record (games, numbers, costs, prizes, notes, and status).",
+      "li3": "Attached ticket photos stored locally in IndexedDB.",
+      "li4": "Optional shared sync configuration for Google Drive (OAuth Client ID and linked file ID, without persistently storing access tokens).",
+      "li5": "Local cache of official draw results and shared sync metadata."
     },
     "third_party": {
       "title": "4. Third-Party Services",
-      "p1": "Although Cuánto llevo gastao has no servers of its own, the application may connect directly from your browser to third-party services if you enable these features:",
-      "google_calendar": {
-        "title": "Google Calendar API",
-        "description": "Only used if you connect your calendar to read events. The connection is made directly between your browser and Google."
+      "p1": "Although LotoControl has no servers of its own, the application may connect directly from your browser to external services if you enable optional features:",
+      "google_drive": {
+        "title": "Google Drive API and Google Identity Services (optional)",
+        "description": "Used only if you connect your Google account to sync shared lottery tickets through a JSON file in your own Google Drive. Communication happens directly between your browser and Google."
       },
-      "google_maps": {
-        "title": "Google Maps API",
-        "description": "If you configure your API key, it will be used to calculate distances or locations."
+      "draw_results": {
+        "title": "Official Draw Results and Local OCR",
+        "description": "Draw results are fetched as static read-only data without sending your tickets. Optical character recognition (OCR) runs locally in your browser so your ticket photos never leave your device."
       }
     },
     "deletion": {
       "title": "5. Data Deletion",
-      "p1": "You have full control over your data. You can delete all information stored by Cuánto llevo gastao at any time simply by:",
-      "li1": "Using the \"Delete all data\" option in the maintenance section of Settings.",
-      "li2": "Or by clearing website data (cookies and local storage) in your browser settings."
+      "p1": "You have full control over your data. You can delete all information stored by LotoControl at any time simply by:",
+      "li1": "Using the \"Delete All Tickets\" option in the Data Maintenance section of Settings.",
+      "li2": "Or by clearing website data (IndexedDB and local storage) in your browser settings."
     },
     "contact": {
       "title": "6. Contact",
-      "p1": "If you have questions about this policy or the technical operation of the application, you can open an issue or discussion on the official <a href=\"https://github.com/Redneck-Vibecoding/cuanto-llevo-gastao\" target=\"_blank\" class=\"text-primary-500 hover:underline\">GitHub</a> repository."
+      "p1": "If you have questions about this policy or the technical operation of the application, you can open an issue or discussion in the official repository:"
     }
   },
   "terms": {
     "title": "General Terms of Service",
     "nature": {
       "title": "1. Nature of Service",
-      "p1": "<strong>Cuánto llevo gastao</strong> is a free and open-source software project (<a href=\"https://github.com/Redneck-Vibecoding/cuanto-llevo-gastao\" target=\"_blank\" class=\"text-primary-500 hover:underline\">GitHub</a>) developed and distributed entirely free of charge and non-profit.",
-      "p2": "The purpose of this software is to provide a helpful tool for smart tracking of supermarket purchases and expenses, but does not constitute a professional or commercial service."
+      "p1": "LotoControl is a free and open-source software project developed and distributed entirely free of charge and non-profit. Source code available on:",
+      "p2": "The purpose of this software is to provide a useful personal tool for tracking lottery tickets (ONLAE/SELAE, ONCE, and other draws), spending, and prizes, and it does not constitute an official, professional, or commercial service."
     },
     "beta": {
       "title": "2. Development Status (Beta)",
-      "p1": "This application is currently in <strong>BETA</strong> and is considered a \"proof of concept\". This means the software is still under active development, may contain bugs, incomplete features, or undergo significant changes without prior notice."
+      "p1": "This application is under active development in BETA status. This means the software may contain bugs, incomplete features, or undergo significant changes without prior notice."
     },
     "disclaimer": {
       "title": "3. Disclaimer of Warranties and Liability",
-      "p1": "The software is provided \"AS IS\" (<strong>\"AS IS\"</strong>), without warranty of any kind, express or implied, including but not limited to warranties of merchantability, fitness for a particular purpose, or non-infringement.",
+      "p1": "The software is provided \"AS IS\", without warranty of any kind, express or implied, including but not limited to warranties of merchantability, fitness for a particular purpose, or non-infringement.",
       "p2": "In no event shall the authors or copyright holders be liable for any claim, damages, or other liability, whether in an action of contract, tort, or otherwise, arising from, out of, or in connection with the software or the use or other dealings in the software.",
-      "warning": "<strong>Important:</strong> The user is solely responsible for the accuracy of entered data and for performing periodic backups. Cuánto llevo gastao saves no data on its servers and is not responsible for any loss of data stored locally on the user's device."
+      "warning": "Important: The user is solely responsible for verifying prizes against official results (SELAE, ONCE, or the relevant organizer), for the accuracy of entered data, and for performing periodic backups. LotoControl stores no data on its own servers and is not responsible for any loss of data stored locally on the user's device."
     },
     "privacy": {
       "title": "4. Privacy and Data",
-      "p1": "Cuánto llevo gastao operates under a <strong>Local-First</strong> philosophy. All data you enter (purchases, receipts, budget, personal details) is stored exclusively in your browser (IndexedDB).",
-      "p2": "No information is sent to third-party servers, with the exception of:",
-      "li1": "The OpenAI API if you choose to use smart receipt extraction with AI (direct communication between your browser and OpenAI).",
-      "li2": "The Google Maps API if you configure your key for supermarket location autocomplete."
+      "p1": "LotoControl operates under a Local-First philosophy. All data you enter (lottery tickets, photos, budget, and preferences) is stored exclusively in your browser (IndexedDB).",
+      "p2": "No information is sent to external servers, with the exception of:",
+      "li1": "Optional shared ticket synchronization via Google Drive if you choose to connect your Google account (direct communication between your browser and Google).",
+      "li2": "Read-only loading of official draw results and local OCR resources, without ever sending your tickets or photos."
     },
     "license": {
       "title": "5. License",
@@ -470,7 +470,7 @@
     },
     "topics": {
       "about": {
-        "title": "About Cuánto llevo gastao",
+        "title": "About LotoControl",
         "description": "Local philosophy, privacy, and how your data works."
       },
       "pwa": {

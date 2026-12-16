@@ -27,7 +27,7 @@
         />
       </div>
 
-      <h2 class="text-xl font-semibold text-gray-900 dark:text-white">Com instal·lar Cuánto llevo gastao</h2>
+      <h2 class="text-xl font-semibold text-gray-900 dark:text-white">Com instal·lar LotoControl</h2>
       <p>Els passos varien lleugerament segons el dispositiu i el navegador que utilitzis.</p>
 
       <UTabs
@@ -39,7 +39,7 @@
         <template #ios>
             <div class="p-4 space-y-4">
                 <ol class="list-decimal list-inside space-y-2 text-gray-700 dark:text-gray-300">
-                    <li>Obre <strong>Safari</strong> i ves a <code class="bg-gray-100 dark:bg-gray-800 px-1 rounded">redneck-vibecoding.github.io/cuanto-llevo-gastao</code> (o la URL on ho tinguis).</li>
+                    <li>Obre <strong>Safari</strong> i ves a <code class="bg-gray-100 dark:bg-gray-800 px-1 rounded">redneck-vibecoding.github.io/Loterias-PWA</code> (o la URL on ho tinguis).</li>
                     <li>Prem el botó <strong>Compartir</strong> <UIcon name="i-heroicons-share" class="inline w-4 h-4" /> (la icona del quadrat amb una fletxa cap amunt).</li>
                     <li>Busca i prem l'opció <strong>"Afegir a la pantalla d'inici"</strong> (Add to Home Screen).</li>
                     <li>Confirma el nom i prem "Afegir".</li>
@@ -54,7 +54,7 @@
             <div class="p-4 space-y-4">
                 <ol class="list-decimal list-inside space-y-2 text-gray-700 dark:text-gray-300">
                     <li>Obre <strong>Google Chrome</strong>.</li>
-                    <li>Normalment apareixerà un avís automàtic a la part inferior per "Afegir Cuánto llevo gastao a la pantalla d'inici".</li>
+                    <li>Normalment apareixerà un avís automàtic a la part inferior per "Afegir LotoControl a la pantalla d'inici".</li>
                     <li>Si no apareix, prem el menú de tres punts <UIcon name="i-heroicons-ellipsis-vertical" class="inline w-4 h-4" /> a la cantonada superior dreta.</li>
                     <li>Selecciona <strong>"Instal·lar aplicació"</strong> o "Afegir a la pantalla d'inici".</li>
                 </ol>

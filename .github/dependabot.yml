@@ -1,0 +1,20 @@
+# Dependabot configuration for automated weekly dependency and GitHub Actions updates.
+# Note: Dependabot automatically appends ": " to prefixes ending in ")" (e.g. "chore(deps)" -> "chore(deps): ..."),
+# keeping PR titles compatible with Conventional Commits and .github/workflows/pr-title.yml.
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(ci)"

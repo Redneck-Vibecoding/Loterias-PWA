@@ -211,72 +211,72 @@
     "title": "Política de Privacitat",
     "local_first": {
       "title": "1. Absència de Servidors (Local-First)",
-      "p1": "Cuánto llevo gastao està dissenyat amb una filosofia <strong>Local-First</strong>. Això significa que no disposem de servidors centrals, bases de dades al núvol ni cap sistema per recopilar, emmagatzemar o processar les vostres dades.",
-      "p2": "La totalitat de la informació que introduïu a l'aplicació s'emmagatzema <strong>exclusivament al vostre dispositiu</strong> (ordinador, tauleta o mòbil) utilitzant les tecnologies del navegador (IndexedDB)."
+      "p1": "LotoControl està dissenyat amb una filosofia Local-First. Això significa que no disposem de servidors centrals, bases de dades al núvol ni cap sistema per recopilar, emmagatzemar o processar les vostres dades.",
+      "p2": "La totalitat de la informació que introduïu a l'aplicació s'emmagatzema exclusivament al vostre dispositiu (ordinador, tauleta o mòbil) utilitzant les tecnologies del navegador (IndexedDB)."
     },
     "responsibility": {
       "title": "2. Responsabilitat de l'Usuari i Seguretat",
-      "p1": "Com que no tenim accés a les vostres dades, <strong>no podem recuperar-les</strong> en cas de pèrdua, robatori del dispositiu o esborrat accidental del navegador.",
+      "p1": "Com que no tenim accés a les vostres dades, no podem recuperar-les en cas de pèrdua, robatori del dispositiu o esborrat accidental del navegador.",
       "p2": "Per tant, és la vostra responsabilitat exclusiva:",
       "li1": "Mantenir la seguretat física i lògica del vostre dispositiu.",
-      "li2": "Realitzar <strong>còpies de seguretat</strong> periòdiques (Configuració > Exportar Config/Dades).",
-      "li3": "Utilitzar l'opció d'<strong>encriptació</strong> en exportar les còpies de seguretat per protegir les dades sensibles en cas de compartir el fitxer."
+      "li2": "Realitzar còpies de seguretat periòdiques (Ajustos > Còpia de Seguretat).",
+      "li3": "Utilitzar l'opció de xifratge amb contrasenya (AES-256-GCM) en exportar les còpies de seguretat per protegir les dades si deseu o compartiu el fitxer."
     },
     "stored_data": {
       "title": "3. Dades Emmagatzemades",
       "p1": "L'aplicació guarda localment la següent informació necessària per al seu funcionament:",
-      "li1": "Dades de configuració i preferències.",
-      "li2": "Registre de compres, desglossaments i tiquets escanejats.",
-      "li3": "Preferències de configuració (tema, pressupost).",
-      "li4": "Tokens d'accés o claus configurades per l'usuari (si s'escau).",
-      "li5": "Claus opcionals (OpenAI Vision API)."
+      "li1": "Preferències de configuració (pressupost mensual, organització preferida, moneda i tema).",
+      "li2": "Registre de butlletes de loteria (jocs, números, imports, premis, notes i estat).",
+      "li3": "Fotografies de butlletes adjuntes emmagatzemades localment a IndexedDB.",
+      "li4": "Configuració opcional de sincronització compartida amb Google Drive (ID de client OAuth i ID del fitxer vinculat, sense desar tokens d'accés de manera persistent).",
+      "li5": "Memòria cau local de resultats oficials de sortejos i metadades de sincronització compartida."
     },
     "third_party": {
       "title": "4. Serveis de Tercers",
-      "p1": "Tot i que Cuánto llevo gastao no té servidors propis, l'aplicació pot connectar-se directament des del vostre navegador a serveis de tercers si activeu aquestes funcionalitats:",
-      "google_calendar": {
-        "title": "Google Calendar API",
-        "description": "S'utilitza únicament si connecteu el vostre calendari per llegir esdeveniments. La connexió es fa directament entre el vostre navegador i Google."
+      "p1": "Tot i que LotoControl no té servidors propis, l'aplicació pot connectar-se directament des del vostre navegador a serveis externs si decidiu activar funcionalitats opcionals:",
+      "google_drive": {
+        "title": "Google Drive API i Google Identity Services (opcional)",
+        "description": "S'utilitza únicament si connecteu el vostre compte de Google per sincronitzar butlletes compartides mitjançant un fitxer JSON al vostre propi Google Drive. La comunicació es fa directament entre el vostre navegador i Google."
       },
-      "google_maps": {
-        "title": "Google Maps API",
-        "description": "Si configureu la vostra clau API, s'utilitzarà per calcular distàncies o ubicacions."
+      "draw_results": {
+        "title": "Resultats Oficials i OCR Local",
+        "description": "Els resultats de sortejos es carreguen de manera estàtica en només lectura sense enviar les vostres butlletes. El reconeixement òptic de caràcters (OCR) s'executa localment al vostre navegador perquè les fotos de les butlletes no surtin mai del dispositiu."
       }
     },
     "deletion": {
       "title": "5. Eliminació de Dades",
-      "p1": "Teniu el control absolut sobre les vostres dades. Podeu eliminar tota la informació emmagatzemada per Cuánto llevo gastao en qualsevol moment simplement:",
-      "li1": "Utilitzant l'opció \"Esborrar totes les dades\" a l'apartat de manteniment de la Configuració.",
-      "li2": "O bé, netejant les dades de llocs web (cookies i emmagatzematge local) des de les opcions del vostre navegador."
+      "p1": "Teniu el control absolut sobre les vostres dades. Podeu eliminar tota la informació emmagatzemada per LotoControl en qualsevol moment simplement:",
+      "li1": "Utilitzant l'opció \"Borrar Todos los Boletos\" a l'apartat de Manteniment de Dades dels Ajustos.",
+      "li2": "O bé, netejant les dades de llocs web (IndexedDB i emmagatzematge local) des de les opcions del vostre navegador."
     },
     "contact": {
       "title": "6. Contacte",
-      "p1": "Si teniu dubtes sobre aquesta política o el funcionament tècnic de l'aplicació, podeu obrir una incidència o discussió al repositori oficial de <a href=\"https://github.com/Redneck-Vibecoding/cuanto-llevo-gastao\" target=\"_blank\" class=\"text-primary-500 hover:underline\">GitHub</a>."
+      "p1": "Si teniu dubtes sobre aquesta política o el funcionament tècnic de l'aplicació, podeu obrir una incidència o discussió al repositori oficial:"
     }
   },
   "terms": {
     "title": "Condicions Generals del Servei",
     "nature": {
       "title": "1. Naturalesa del Servei",
-      "p1": "<strong>Cuánto llevo gastao</strong> és un projecte de programari lliure i de codi obert (<a href=\"https://github.com/Redneck-Vibecoding/cuanto-llevo-gastao\" target=\"_blank\" class=\"text-primary-500 hover:underline\">GitHub</a>) desenvolupat i distribuït de manera totalment gratuïta i sense cap ànim de lucre.",
-      "p2": "L'objectiu d'aquest programari és proporcionar una eina d'utilitat per al control intel·ligent de compres i despeses de supermercat, però no constitueix un servei professional ni comercial."
+      "p1": "LotoControl és un projecte de programari lliure i de codi obert desenvolupat i distribuït de manera totalment gratuïta i sense ànim de lucre. Codi font disponible a:",
+      "p2": "L'objectiu d'aquest programari és proporcionar una eina d'utilitat per al control personal de butlletes de loteria (ONLAE/SELAE, ONCE i altres sortejos), despeses i premis, però no constitueix un servei oficial, professional ni comercial."
     },
     "beta": {
       "title": "2. Estat de desenvolupament (Beta)",
-      "p1": "Aquesta aplicació es troba actualment en fase <strong>BETA</strong> i es considera una \"prova de concepte\". Això significa que el programari està encara en desenvolupament actiu, pot contenir errors, funcionalitats incompletes o patir canvis significatius sense previ avís."
+      "p1": "Aquesta aplicació es troba en desenvolupament actiu i fase BETA. Això significa que el programari pot contenir errors, funcionalitats incompletes o patir canvis significatius sense previ avís."
     },
     "disclaimer": {
       "title": "3. Exempció de Garanties i Responsabilitat",
-      "p1": "El programari s'ofereix \"TAL QUAL\" (<strong>\"AS IS\"</strong>), sense cap mena de garantia, expressa o implícita, incloent-hi, però sense limitar-se a, garanties de mercantilitat, idoneïtat per a un propòsit particular o no infracció.",
+      "p1": "El programari s'ofereix \"TAL QUAL\" (\"AS IS\"), sense cap mena de garantia, expressa o implícita, incloent-hi, però sense limitar-se a, garanties de mercantilitat, idoneïtat per a un propòsit particular o no infracció.",
       "p2": "En cap cas els autors o titulars dels drets d'autor seran responsables de cap reclamació, dany o altra responsabilitat, ja sigui en una acció contractual, greuge o d'una altra manera, que sorgeixi de, fora de o en connexió amb el programari o l'ús o altres relacions amb el programari.",
-      "warning": "<strong>Important:</strong> L'usuari és l'únic responsable de la veracitat de les dades introduïdes i de realitzar còpies de seguretat periòdiques. Cuánto llevo gastao no guarda cap dada als seus servidors i no es fa responsable de la pèrdua de dades emmagatzemades localment al dispositiu de l'usuari."
+      "warning": "Important: L'usuari és l'únic responsable de comprovar els seus premis amb els resultats oficials (SELAE, ONCE o organisme corresponent), de la veracitat de les dades introduïdes i de realitzar còpies de seguretat periòdiques. LotoControl no guarda cap dada en servidors propis i no es fa responsable de la pèrdua de dades emmagatzemades localment al dispositiu de l'usuari."
     },
     "privacy": {
       "title": "4. Privacitat i Dades",
-      "p1": "Cuánto llevo gastao funciona sota una filosofia <strong>Local-First</strong>. Totes les dades que introduïu (compres, tiquets, pressupost, dades personals) es guarden exclusivament al vostre navegador (IndexedDB).",
-      "p2": "No s'envia cap informació a servidors de tercers, amb l'excepció de:",
-      "li1": "L'ús de l'API d'OpenAI si decideix utilitzar l'extracció intel·ligent de tiquets amb IA (la comunicació és directa entre el seu navegador i OpenAI).",
-      "li2": "L'ús de l'API de Google Maps si configura la seva clau per a l'autocompletat d'ubicacions de supermercats."
+      "p1": "LotoControl funciona sota una filosofia Local-First. Totes les dades que introduïu (butlletes, fotografies, pressupost i preferències) es guarden exclusivament al vostre navegador (IndexedDB).",
+      "p2": "No s'envia cap informació a servidors externs, amb l'excepció de:",
+      "li1": "La sincronització opcional de butlletes compartides a través de Google Drive si decidiu connectar el vostre compte de Google (la comunicació és directa entre el vostre navegador i Google).",
+      "li2": "La descàrrega en només lectura de resultats de sortejos i recursos locals d'OCR, sense enviar mai les vostres butlletes ni les fotografies."
     },
     "license": {
       "title": "5. Llicència",
@@ -468,7 +468,7 @@
     },
     "topics": {
       "about": {
-        "title": "Sobre Cuánto llevo gastao",
+        "title": "Sobre LotoControl",
         "description": "Filosofia local, privadesa i com funcionen les teues dades."
       },
       "pwa": {
