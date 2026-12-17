@@ -1,3 +1,10 @@
+# [1.7.0](https://github.com/Redneck-Vibecoding/Loterias-PWA/compare/v1.6.2...v1.7.0) (2026-12-17)
+
+
+### Features
+
+* **changelog:** open commit-based changelog popup from version badge ([04551cc](https://github.com/Redneck-Vibecoding/Loterias-PWA/commit/04551cc240792da19dcacea5bf94f2c559faf693))
+
 ## [1.6.2](https://github.com/Redneck-Vibecoding/Loterias-PWA/compare/v1.6.1...v1.6.2) (2026-12-17)
 
 
