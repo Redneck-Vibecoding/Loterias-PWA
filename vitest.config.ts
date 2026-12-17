@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url'
+import vue from '@vitejs/plugin-vue'
 import { defineConfig } from 'vitest/config'
 
 // Pin a deterministic timezone for the whole suite. The app stores timestamps
@@ -15,6 +16,17 @@ process.env.TZ = process.env.TZ || 'Europe/Madrid'
 // opt in with a `// @vitest-environment happy-dom` docblock. The `~` / `@`
 // aliases mirror Nuxt's so source files can be imported as-is.
 export default defineConfig({
+  plugins: [
+    {
+      name: 'vitest-nuxt-import-meta-client',
+      enforce: 'pre',
+      transform(code, id) {
+        if (id.includes('node_modules') || !code.includes('import.meta.client')) return null
+        return code.replace(/\bimport\.meta\.client\b/g, 'true')
+      }
+    },
+    vue()
+  ],
   test: {
     globals: true,
     environment: 'node',

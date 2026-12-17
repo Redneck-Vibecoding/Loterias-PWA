@@ -189,15 +189,15 @@ watch(selectedGame, (game, prevGame) => {
   }
 })
 
-const parseOptionalInt = (raw: string): number | undefined => {
-  const trimmed = raw.trim()
+const parseOptionalInt = (raw: string | number | null | undefined): number | undefined => {
+  const trimmed = String(raw ?? '').trim()
   if (!trimmed) return undefined
   if (!/^-?\d+$/.test(trimmed)) return Number.NaN
   return Number.parseInt(trimmed, 10)
 }
 
-const parseOptionalDecimal = (raw: string): number | null => {
-  const trimmed = raw.trim().replace(',', '.')
+const parseOptionalDecimal = (raw: string | number | null | undefined): number | null => {
+  const trimmed = String(raw ?? '').trim().replace(',', '.')
   if (!trimmed) return null
   const val = Number(trimmed)
   return Number.isFinite(val) && val >= 0 ? val : Number.NaN

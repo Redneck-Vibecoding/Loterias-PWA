@@ -57,4 +57,39 @@ describe('lotteryOcr', () => {
     expect(parsedAccentedNac.cost).toBe(6.00)
     expect(parsedAccentedNac.numbers).toBe('04215 Frac. 3 Serie 2')
   })
+
+  it('detects all remaining ONLAE, ONCE, and Otros games plus 2-digit year dates', () => {
+    const samples: Array<[string, string, 'onlae' | 'once' | 'otros']> = [
+      ['LA PRIMITIVA 05/03/26 TOTAL: 2,00', 'primitiva', 'onlae'],
+      ['EL GORDO DE LA PRIMITIVA 08-03-26', 'gordo_primitiva', 'onlae'],
+      ['EURODREAMS 10.03.2026', 'eurodreams', 'onlae'],
+      ['LA QUINIELA JORNADA 12', 'quiniela', 'onlae'],
+      ['EL QUINIGOL JORNADA 5', 'quinigol', 'onlae'],
+      ['SORTEO EXTRAORDINARIO DE NAVIDAD 22/12/2026', 'navidad_nino', 'onlae'],
+      ['SUELDAZO FIN DE SEMANA ONCE', 'sueldazo', 'once'],
+      ['EUROJACKPOT VIERNES 2,00 €', 'eurojackpot', 'once'],
+      ['TRIPLEX DE LA ONCE', 'triplex', 'once'],
+      ['MI DÍA DE LA ONCE', 'mi_dia', 'once'],
+      ['SUPER ONCE SORTEO 1', 'super_once', 'once'],
+      ['RASCA LINK ONCE', 'rascas', 'once'],
+      ['CUPÓN DIARIO ONCE', 'cupon_diario', 'once'],
+      ['LOTO CATALUNYA LA GROSSA', 'loto_catalunya', 'otros'],
+      ['RIFA BENEFICA CESTA LOCAL', 'rifas', 'otros']
+    ]
+
+    for (const [text, expectedGame, expectedOrg] of samples) {
+      const parsed = parseLotteryTicketText(text)
+      expect(parsed.game).toBe(expectedGame)
+      expect(parsed.organization).toBe(expectedOrg)
+    }
+
+    const shortYear = parseLotteryTicketText('LA PRIMITIVA 5/3/26')
+    expect(shortYear.drawDate).toBe('2026-03-05')
+    expect(shortYear.cost).toBe(1.00)
+    expect(shortYear.betsCount).toBe(1)
+
+    const fallback = parseLotteryTicketText('TEXTO SIN PALABRAS CLAVE')
+    expect(fallback.game).toBe('bonoloto')
+    expect(fallback.drawDate).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+  })
 })

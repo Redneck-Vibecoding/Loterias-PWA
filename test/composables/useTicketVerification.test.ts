@@ -569,5 +569,77 @@ describe('useTicketVerification', () => {
     expect(verification.officialUpdatedAt.value).toBe('2026-12-15T22:00:00.000Z')
     expect(sorteosStore.lastSyncAttemptAt).toBeGreaterThan(0)
   })
+
+  it('validates saveDrawResult, importDrawsFromJson error cases, deleteDrawResult, and officialFeedByGame capping', async () => {
+    const verification = useTicketVerification({ today: () => '2026-12-15' })
+    const sorteosStore = useSorteosStore()
+
+    expect(await verification.confirmProposal('missing-ticket')).toEqual({
+      ok: false,
+      error: 'No se encontró la propuesta para este boleto.'
+    })
+
+    const badGame = await verification.saveDrawResult({
+      juego: 'cuponazo' as unknown as 'primitiva',
+      fecha: '2026-12-15',
+      numeros: [1],
+      premios: [],
+      origen: 'manual'
+    })
+    expect(badGame.ok).toBe(false)
+    expect(badGame.errors[0]).toContain('Juego no soportado')
+
+    const badDate = await verification.saveDrawResult({
+      juego: 'primitiva',
+      fecha: '15/12/2026',
+      numeros: [1, 2, 3, 4, 5, 6],
+      complementario: 7,
+      reintegro: 8,
+      premios: [],
+      origen: 'manual'
+    })
+    expect(badDate.ok).toBe(false)
+    expect(badDate.errors[0]).toContain('YYYY-MM-DD')
+
+    // importDrawsFromJson error paths
+    expect((await verification.importDrawsFromJson('not json')).errors[0]).toContain('JSON válido')
+    expect((await verification.importDrawsFromJson('123')).errors[0]).toContain('Formato JSON no reconocido')
+    expect((await verification.importDrawsFromJson('[]')).errors[0]).toContain('no contiene ningún sorteo')
+    const mixedImport = await verification.importDrawsFromJson(JSON.stringify({
+      sorteos: [
+        'not-an-object',
+        { juego: 'once_invalid', fecha: '2026-12-15' },
+        { juego: 'bonoloto', fecha: 'bad-date' },
+        {
+          juego: 'bonoloto',
+          fecha: '2026-12-14',
+          numeros: [1, 2, 3, 4, 5, 6],
+          complementario: 7,
+          reintegro: 8,
+          premios: []
+        }
+      ]
+    }))
+    expect(mixedImport.imported).toBe(1)
+    expect(mixedImport.errors).toHaveLength(3)
+
+    // Save 11 draws and confirm officialFeedByGame caps at 10 newest
+    for (let day = 1; day <= 11; day++) {
+      await verification.saveDrawResult({
+        juego: 'bonoloto',
+        fecha: `2026-11-${String(day).padStart(2, '0')}`,
+        numeros: [1, 2, 3, 4, 5, 6],
+        complementario: 7,
+        reintegro: 8,
+        premios: [],
+        origen: 'remoto'
+      })
+    }
+    expect(verification.officialFeedByGame.value.bonoloto).toHaveLength(10)
+    expect(verification.officialFeedByGame.value.bonoloto[0]?.fecha).toBe('2026-12-14')
+
+    await verification.deleteDrawResult('bonoloto:2026-12-14')
+    expect(sorteosStore.buscar('bonoloto', '2026-12-14')).toBeUndefined()
+  })
 })
 
