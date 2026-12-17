@@ -1,3 +1,10 @@
+## [1.6.2](https://github.com/Redneck-Vibecoding/Loterias-PWA/compare/v1.6.1...v1.6.2) (2026-12-17)
+
+
+### Bug Fixes
+
+* install modern-web-guidance, fix DrawResultForm parsing, and expand test coverage ([817d21b](https://github.com/Redneck-Vibecoding/Loterias-PWA/commit/817d21b2577dc849924c8443d5083a5d5896302d))
+
 ## [1.6.1](https://github.com/Redneck-Vibecoding/Loterias-PWA/compare/v1.6.0...v1.6.1) (2026-12-15)
 
 
