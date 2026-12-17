@@ -140,6 +140,9 @@ export interface NuxtAutoImportMocks {
     install: ReturnType<typeof vi.fn<() => Promise<void>>>
     updateServiceWorker: ReturnType<typeof vi.fn<() => Promise<void>>>
   }
+  runtimeConfig: {
+    public: Record<string, unknown>
+  }
 }
 
 const AUTO_IMPORT_KEYS = [
@@ -150,6 +153,7 @@ const AUTO_IMPORT_KEYS = [
   'unref',
   'useToast',
   'useNuxtApp',
+  'useRuntimeConfig',
   'navigateTo',
   'getUiPreference',
   'setUiPreference'
@@ -158,7 +162,10 @@ const AUTO_IMPORT_KEYS = [
 const savedAutoImports = new Map<string, { existed: boolean, value: unknown }>()
 
 export function installNuxtAutoImportMocks(
-  overrides: { pwa?: Partial<NuxtAutoImportMocks['pwa']> } = {}
+  overrides: {
+    pwa?: Partial<NuxtAutoImportMocks['pwa']>
+    runtimeConfig?: { public?: Record<string, unknown> }
+  } = {}
 ): NuxtAutoImportMocks {
   const globalScope = globalThis as Record<string, unknown>
 
@@ -181,6 +188,14 @@ export function installNuxtAutoImportMocks(
     updateServiceWorker: vi.fn<() => Promise<void>>(async () => {}),
     ...overrides.pwa
   }
+  const runtimeConfig = {
+    public: {
+      appVersion: '1.6.2',
+      appReleaseDate: '2026-12-17',
+      appChangelog: [],
+      ...overrides.runtimeConfig?.public
+    }
+  }
 
   globalScope.ref = ref
   globalScope.computed = computed
@@ -189,11 +204,12 @@ export function installNuxtAutoImportMocks(
   globalScope.unref = unref
   globalScope.useToast = () => ({ add: toastAdd })
   globalScope.useNuxtApp = () => ({ $pwa: pwa })
+  globalScope.useRuntimeConfig = () => runtimeConfig
   globalScope.navigateTo = navigateToMock
   globalScope.getUiPreference = getUiPreference
   globalScope.setUiPreference = setUiPreference
 
-  return { toastAdd, navigateTo: navigateToMock, pwa }
+  return { toastAdd, navigateTo: navigateToMock, pwa, runtimeConfig }
 }
 
 export function restoreNuxtAutoImportMocks(): void {

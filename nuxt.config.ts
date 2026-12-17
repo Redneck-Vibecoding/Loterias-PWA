@@ -1,5 +1,13 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import {
+  buildChangelogFromGitLog,
+  GIT_LOG_PRETTY_FORMAT,
+  parseChangelogMarkdown,
+  type ChangelogRelease
+} from './app/utils/changelog'
 
 const baseURL = process.env.NUXT_APP_BASE_URL || '/'
 
@@ -27,7 +35,58 @@ const getReleaseInfo = () => {
   return { version, releaseDate }
 }
 
+const getAppChangelog = (version: string, releaseDate: string): ChangelogRelease[] => {
+  const repoRoot = fileURLToPath(new URL('.', import.meta.url))
+  let isShallow = false
+  let gitReleases: ChangelogRelease[] = []
+
+  try {
+    const shallowOutput = execFileSync(
+      'git',
+      ['rev-parse', '--is-shallow-repository'],
+      { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }
+    ).trim()
+    isShallow = shallowOutput === 'true'
+  } catch {
+    // ignore shallow repository check failure
+  }
+
+  try {
+    const rawLog = execFileSync(
+      'git',
+      ['log', '-n', '300', `--pretty=format:${GIT_LOG_PRETTY_FORMAT}`],
+      { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }
+    )
+    gitReleases = buildChangelogFromGitLog(rawLog, {
+      currentVersion: version,
+      currentReleaseDate: releaseDate
+    })
+  } catch {
+    // fallback when git history is unavailable
+  }
+
+  if (!isShallow && gitReleases.length > 0) {
+    return gitReleases
+  }
+
+  try {
+    const changelogPath = new URL('./CHANGELOG.md', import.meta.url)
+    if (fs.existsSync(changelogPath)) {
+      const markdown = fs.readFileSync(changelogPath, 'utf8')
+      const markdownReleases = parseChangelogMarkdown(markdown)
+      if (markdownReleases.length > 0) {
+        return markdownReleases
+      }
+    }
+  } catch {
+    // fallback if CHANGELOG.md cannot be parsed
+  }
+
+  return gitReleases
+}
+
 const releaseInfo = getReleaseInfo()
+const appChangelog = getAppChangelog(releaseInfo.version, releaseInfo.releaseDate)
 
 export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
@@ -38,6 +97,7 @@ export default defineNuxtConfig({
     public: {
       appVersion: releaseInfo.version,
       appReleaseDate: releaseInfo.releaseDate,
+      appChangelog,
       googleClientId: process.env.NUXT_PUBLIC_GOOGLE_CLIENT_ID || ''
     }
   },
