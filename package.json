@@ -30,7 +30,7 @@
     "@nuxt/ui": "^4.2.1",
     "@nuxtjs/color-mode": "^3.5.2",
     "@nuxtjs/i18n": "^10.2.1",
-    "@pinia/nuxt": "^0.11.3",
+    "@pinia/nuxt": "^1.0.4",
     "@vite-pwa/nuxt": "^1.1.0",
     "@vueuse/integrations": "^14.1.0",
     "browser-image-compression": "^2.0.2",
