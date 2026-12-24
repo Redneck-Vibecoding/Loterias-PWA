@@ -53,7 +53,7 @@ jobs:
         id: sr
         if: github.ref == 'refs/heads/main'
         continue-on-error: true
-        uses: cycjimmy/semantic-release-action@16ca923e6ccbb50770c415a0ccd43709a8c5f7a4 # v4
+        uses: cycjimmy/semantic-release-action@ad51787758d9654d5a75150a89a6fa9b3ccef95e # v4
         with:
           extra_plugins: |
             @semantic-release/git
