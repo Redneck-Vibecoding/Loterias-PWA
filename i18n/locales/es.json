@@ -38,6 +38,36 @@
     "share_app_text": "Control de boletos de lotería, gastos y premios",
     "share_app_success": "App compartida correctamente",
     "share_app_copied": "Enlace de la app copiado al portapapeles",
+    "changelog": {
+      "open_aria": "Ver historial de cambios de la versión {version}",
+      "open_tooltip": "Ver historial de cambios",
+      "title": "Historial de cambios",
+      "subtitle": "Novedades y correcciones generadas automáticamente desde los commits",
+      "close": "Cerrar",
+      "current_badge": "Actual",
+      "unreleased": "Próxima versión",
+      "empty": "No hay cambios registrados para mostrar.",
+      "generated_from_commits": "Autogenerado desde el historial de commits de Git",
+      "filters": {
+        "all": "Todos",
+        "feat": "Novedades",
+        "fix": "Correcciones"
+      },
+      "types": {
+        "feat": "Novedad",
+        "fix": "Corrección",
+        "perf": "Rendimiento",
+        "refactor": "Refactorización",
+        "docs": "Documentación",
+        "style": "Estilo",
+        "test": "Tests",
+        "build": "Compilación",
+        "ci": "CI",
+        "chore": "Mantenimiento",
+        "revert": "Reversión",
+        "other": "Cambio"
+      }
+    },
     "language": {
       "title": "Idioma",
       "description": "Selecciona el idioma de la aplicación."

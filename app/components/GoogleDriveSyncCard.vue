@@ -1198,7 +1198,7 @@ const handleUnlinkFile = async () => {
             v-if="driveFileWebUrl"
             :href="driveFileWebUrl"
             target="_blank"
-            rel="noopener"
+            rel="noopener noreferrer"
             class="inline-flex items-center gap-1 text-xs font-bold text-brand-600 dark:text-brand-400 hover:underline shrink-0"
           >
             <span>Abrir en Drive</span>

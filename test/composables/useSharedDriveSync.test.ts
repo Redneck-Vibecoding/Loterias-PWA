@@ -1204,4 +1204,46 @@ describe('useSharedDriveSync two-user E2E sync', () => {
       expect(sync.needsPickerAuthorization.value).toBe(false)
     })
   })
+
+  it('validates clientId, file IDs, invite emails, discoverSharedFiles, includePhotos, and unlinked/read-only guards', async () => {
+    await alice.run(async () => {
+      const sync = createDeviceSync(backend, alice)
+
+      // Connecting without clientId sets lastError and returns false
+      expect(await sync.connectGoogle()).toBe(false)
+      expect(sync.lastError.value).toContain('Client ID')
+
+      // Unlinked sync / invite / getInviteUrl / refreshCollaborators guards
+      expect(await sync.syncNow({ interactiveAuth: false })).toBeNull()
+      expect(sync.lastError.value).toContain('archivo compartido vinculado')
+      expect(sync.getInviteUrl('https://example.com')).toBeNull()
+      expect(await sync.refreshCollaborators()).toEqual([])
+      expect(await sync.inviteCollaborator('invalid-email')).toBe(false)
+      expect(sync.lastError.value).toContain('correo electrónico válida')
+      expect(await sync.inviteCollaborator('bob@example.com')).toBe(false)
+      expect(sync.lastError.value).toContain('Vincula primero')
+
+      // Invalid Drive link/ID guard
+      expect(await sync.linkSharedFile('   ')).toBe(false)
+      expect(sync.lastError.value).toContain('no es válido')
+
+      // Empty invite query is a no-op
+      expect(sync.inspectInviteFromQuery({})).toEqual({ found: false, invite: null })
+
+      // Reject invalid Client ID, accept valid Client ID, toggle includePhotos, connect, create & discover files
+      expect(await sync.saveClientId('cid-test')).toBe(false)
+      expect(sync.lastError.value).toContain('Client ID')
+      expect(await sync.saveClientId(TEST_CUSTOM_CLIENT_ID)).toBe(true)
+      await sync.setIncludePhotos(false)
+      expect(sync.syncSettings.value.includePhotos).toBe(false)
+      expect(await sync.connectGoogle()).toBe(true)
+
+      const created = await sync.createAndLinkSharedFile('grupo-test.json')
+      expect(created?.name).toBe('grupo-test.json')
+      expect(sync.driveFileWebUrl.value).toContain(created!.id)
+
+      const discovered = await sync.discoverSharedFiles()
+      expect(discovered.some(f => f.id === created!.id)).toBe(true)
+    })
+  })
 })

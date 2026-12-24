@@ -1,5 +1,6 @@
 <script setup lang="ts">
 const { public: { appVersion, appReleaseDate } } = useRuntimeConfig()
+const isChangelogOpen = ref(false)
 </script>
 
 <template>
@@ -20,10 +21,19 @@ const { public: { appVersion, appReleaseDate } } = useRuntimeConfig()
       >
         <div class="text-sm">
           <span class="font-semibold text-gray-700 dark:text-gray-300">Versió:</span>
-          <span
-            class="ml-2 font-mono bg-white dark:bg-gray-900 px-1.5 py-0.5 rounded border border-gray-200 dark:border-gray-700"
-          >v{{
-            appVersion }}<template v-if="appReleaseDate"> · {{ appReleaseDate }}</template></span>
+          <button
+            type="button"
+            class="ml-2 inline-flex items-center gap-1 font-mono bg-white dark:bg-gray-900 px-2 py-0.5 rounded border border-gray-200 dark:border-gray-700 hover:border-brand-500 hover:text-brand-600 dark:hover:text-brand-400 cursor-pointer transition"
+            :aria-label="$t('settings.changelog.open_aria', { version: appVersion })"
+            :title="$t('settings.changelog.open_tooltip')"
+            @click="isChangelogOpen = true"
+          >
+            <span>v{{ appVersion }}</span>
+            <template v-if="appReleaseDate">
+              <span>·</span>
+              <span>{{ appReleaseDate }}</span>
+            </template>
+          </button>
           <span class="mx-3 text-gray-300 dark:text-gray-700">|</span>
           <span class="text-gray-500">&copy; 2026 LotoControl</span>
         </div>
@@ -121,5 +131,7 @@ const { public: { appVersion, appReleaseDate } } = useRuntimeConfig()
         >GitHub</a>.
       </p>
     </article>
+
+    <ChangelogModal v-model:open="isChangelogOpen" />
   </div>
 </template>

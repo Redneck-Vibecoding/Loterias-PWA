@@ -23,6 +23,7 @@ const { public: { appVersion, appReleaseDate } } = runtimeConfig
 const { t } = useI18n()
 const toast = useToast()
 const isSharingApp = ref(false)
+const isChangelogOpen = ref(false)
 
 const monthlyBudgetInput = ref(String(settingsStore.monthlyBudget || 50))
 const selectedOrg = ref<LotteryOrganization>(settingsStore.defaultOrganization || 'onlae')
@@ -322,13 +323,21 @@ const handleShareApp = async () => {
       <div class="flex flex-wrap items-center justify-between gap-2 sm:gap-3 w-full">
         <div class="flex flex-wrap items-center gap-2">
           <span class="text-[11px] font-bold uppercase tracking-wider text-blue-200">Versión</span>
-          <span class="inline-flex flex-wrap items-center gap-x-1.5 px-2.5 py-1 rounded-xl bg-white/15 border border-white/25 font-mono text-xs sm:text-sm font-black text-white">
+          <button
+            id="app-version-badge-btn"
+            type="button"
+            class="inline-flex flex-wrap items-center gap-x-1.5 px-2.5 py-1 rounded-xl bg-white/15 hover:bg-white/25 active:scale-[0.98] border border-white/25 font-mono text-xs sm:text-sm font-black text-white cursor-pointer transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            :aria-label="$t('settings.changelog.open_aria', { version: appVersion })"
+            :title="$t('settings.changelog.open_tooltip')"
+            @click="isChangelogOpen = true"
+          >
             <span>v{{ appVersion }}</span>
             <template v-if="appReleaseDate">
               <span class="opacity-60">·</span>
               <span class="text-[11px] sm:text-xs font-semibold text-blue-100">{{ appReleaseDate }}</span>
             </template>
-          </span>
+            <UIcon name="i-heroicons-clock" class="size-3.5 text-blue-100 ml-0.5" aria-hidden="true" />
+          </button>
         </div>
 
         <UButton
@@ -614,5 +623,7 @@ const handleShareApp = async () => {
         </div>
       </div>
     </div>
+
+    <ChangelogModal v-model:open="isChangelogOpen" />
   </div>
 </template>

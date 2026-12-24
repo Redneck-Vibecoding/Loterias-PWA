@@ -38,6 +38,36 @@
     "share_app_text": "Track your lottery tickets, spending, and prizes",
     "share_app_success": "App shared successfully",
     "share_app_copied": "App link copied to clipboard",
+    "changelog": {
+      "open_aria": "View changelog for version {version}",
+      "open_tooltip": "View changelog",
+      "title": "Changelog",
+      "subtitle": "Features and fixes auto-generated from commits",
+      "close": "Close",
+      "current_badge": "Current",
+      "unreleased": "Unreleased",
+      "empty": "No recorded changes to display.",
+      "generated_from_commits": "Auto-generated from Git commit history",
+      "filters": {
+        "all": "All",
+        "feat": "Features",
+        "fix": "Fixes"
+      },
+      "types": {
+        "feat": "Feature",
+        "fix": "Fix",
+        "perf": "Performance",
+        "refactor": "Refactor",
+        "docs": "Docs",
+        "style": "Style",
+        "test": "Tests",
+        "build": "Build",
+        "ci": "CI",
+        "chore": "Chore",
+        "revert": "Revert",
+        "other": "Change"
+      }
+    },
     "language": {
       "title": "Language",
       "description": "Select the application language."

@@ -88,3 +88,79 @@
         font-size: 16px;
     }
 }
+
+/* Native top-layer changelog modal dialog transitions & scroll containment */
+dialog.changelog-dialog {
+    margin: auto;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    max-width: min(40rem, calc(100vw - 1.5rem));
+    width: 100%;
+    max-height: min(85dvh, 44rem);
+    opacity: 0;
+    transition-property: opacity, transform, display, overlay;
+    transition-duration: 0.25s;
+    transition-timing-function: ease-out;
+    transition-behavior: allow-discrete;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    dialog.changelog-dialog {
+        transform: scale(0.96) translateY(0.5rem);
+    }
+}
+
+dialog.changelog-dialog[open] {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+dialog.changelog-dialog:modal {
+    overscroll-behavior: contain;
+}
+
+dialog.changelog-dialog::backdrop {
+    background-color: rgb(15 23 42 / 0);
+    backdrop-filter: blur(0px);
+    overflow: hidden;
+    overscroll-behavior: contain;
+    transition-property: background-color, backdrop-filter, display, overlay;
+    transition-duration: 0.25s;
+    transition-timing-function: ease-out;
+    transition-behavior: allow-discrete;
+}
+
+dialog.changelog-dialog[open]:where(:not([data-closing])) {
+    opacity: 1;
+
+    @starting-style {
+        opacity: 0;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+        transform: scale(1) translateY(0);
+
+        @starting-style {
+            transform: scale(0.96) translateY(0.5rem);
+        }
+    }
+
+    &::backdrop {
+        background-color: rgb(15 23 42 / 0.6);
+        backdrop-filter: blur(4px);
+
+        @starting-style {
+            background-color: rgb(15 23 42 / 0);
+            backdrop-filter: blur(0px);
+        }
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    dialog.changelog-dialog,
+    dialog.changelog-dialog::backdrop {
+        transition-duration: 0.1s;
+    }
+}

@@ -575,9 +575,9 @@ export const mergeSharedDocuments = (params: {
     a.id.localeCompare(b.id)
   )
 
-  const sortedRemoteTickets = [...params.remoteDoc.tickets].sort((a, b) => a.id.localeCompare(b.id))
-  const sortedRemoteTombstones = [...params.remoteDoc.tombstones].sort((a, b) => a.id.localeCompare(b.id))
-  const sortedLocalTombstones = [...params.localTombstones].sort((a, b) => a.id.localeCompare(b.id))
+  const sortedRemoteTickets = params.remoteDoc.tickets.toSorted((a, b) => a.id.localeCompare(b.id))
+  const sortedRemoteTombstones = params.remoteDoc.tombstones.toSorted((a, b) => a.id.localeCompare(b.id))
+  const sortedLocalTombstones = params.localTombstones.toSorted((a, b) => a.id.localeCompare(b.id))
 
   const preliminaryShell: Omit<SharedDriveDocument, 'tickets'> = {
     app: 'LotoControl',

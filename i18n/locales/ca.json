@@ -38,6 +38,36 @@
     "share_app_text": "Control de butlletes de loteria, despeses i premis",
     "share_app_success": "App compartida correctament",
     "share_app_copied": "Enllaç de l'app copiat al porta-retalls",
+    "changelog": {
+      "open_aria": "Veure historial de canvis de la versió {version}",
+      "open_tooltip": "Veure historial de canvis",
+      "title": "Historial de canvis",
+      "subtitle": "Novetats i correccions generades automàticament des dels commits",
+      "close": "Tancar",
+      "current_badge": "Actual",
+      "unreleased": "Pròxima versió",
+      "empty": "No hi ha canvis registrats per mostrar.",
+      "generated_from_commits": "Autogenerat des de l'historial de commits de Git",
+      "filters": {
+        "all": "Tots",
+        "feat": "Novetats",
+        "fix": "Correccions"
+      },
+      "types": {
+        "feat": "Novetat",
+        "fix": "Correcció",
+        "perf": "Rendiment",
+        "refactor": "Refactorització",
+        "docs": "Documentació",
+        "style": "Estil",
+        "test": "Tests",
+        "build": "Compilació",
+        "ci": "CI",
+        "chore": "Manteniment",
+        "revert": "Reversió",
+        "other": "Canvi"
+      }
+    },
     "language": {
       "title": "Idioma",
       "description": "Selecciona l'idioma de l'aplicació."

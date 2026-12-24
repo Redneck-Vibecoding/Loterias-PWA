@@ -1,8 +1,11 @@
 import { describe, it, expect } from 'vitest'
 import {
+  LOTTERY_GAMES,
   LOTTERY_ORGANIZATIONS,
   getGameById,
-  getGamesByOrganization
+  getGamesByOrganization,
+  getOrganizationInfo,
+  type LotteryOrganization
 } from '~/utils/lotteryGames'
 
 describe('lotteryGames', () => {
@@ -33,6 +36,14 @@ describe('lotteryGames', () => {
     expect(otrosGameIds).toContain('rifas')
   })
 
+  it('returns all games when organization is "all" or omitted, and looks up organization info with fallback', () => {
+    expect(getGamesByOrganization()).toHaveLength(LOTTERY_GAMES.length)
+    expect(getGamesByOrganization('all')).toHaveLength(LOTTERY_GAMES.length)
+
+    expect(getOrganizationInfo('onlae').shortName).toBe('ONLAE / SELAE')
+    expect(getOrganizationInfo('unknown' as LotteryOrganization).id).toBe('otros')
+  })
+
   it('retrieves games by id or returns fallback', () => {
     const bono = getGameById('bonoloto')
     expect(bono.name).toBe('Bonoloto')
@@ -41,5 +52,9 @@ describe('lotteryGames', () => {
     const unknown = getGameById('custom_raffle')
     expect(unknown.id).toBe('custom_raffle')
     expect(unknown.organization).toBe('otros')
+
+    const blank = getGameById('')
+    expect(blank.id).toBe('otro_juego')
+    expect(blank.name).toBe('Otro Juego')
   })
 })

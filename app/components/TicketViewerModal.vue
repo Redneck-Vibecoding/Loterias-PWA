@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { isSafeRasterImageDataUrl } from '~/utils/safeDataUrl'
 
 const props = defineProps<{

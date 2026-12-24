@@ -28,6 +28,7 @@ const links = [
 ]
 
 const { public: { appVersion, appReleaseDate } } = useRuntimeConfig()
+const isChangelogOpen = ref(false)
 </script>
 
 <template>
@@ -47,8 +48,22 @@ const { public: { appVersion, appReleaseDate } } = useRuntimeConfig()
     <footer class="hidden md:block border-t border-slate-200 dark:border-slate-800 py-6 text-center text-xs text-slate-500">
       <p>
         &copy; {{ new Date().getFullYear() }} LotoControl PWA · Control de Loterías del ONLAE, ONCE y Otros
-        <span class="ml-2 opacity-60">v{{ appVersion }}<template v-if="appReleaseDate"> · {{ appReleaseDate }}</template></span>
+        <button
+          type="button"
+          class="ml-2 inline-flex items-center gap-1 opacity-75 hover:opacity-100 hover:text-brand-600 dark:hover:text-brand-400 underline decoration-dotted underline-offset-2 cursor-pointer transition"
+          :aria-label="$t('settings.changelog.open_aria', { version: appVersion })"
+          :title="$t('settings.changelog.open_tooltip')"
+          @click="isChangelogOpen = true"
+        >
+          <span>v{{ appVersion }}</span>
+          <template v-if="appReleaseDate">
+            <span>·</span>
+            <span>{{ appReleaseDate }}</span>
+          </template>
+        </button>
       </p>
     </footer>
+
+    <ChangelogModal v-model:open="isChangelogOpen" />
   </div>
 </template>

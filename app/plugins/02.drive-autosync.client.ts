@@ -46,8 +46,8 @@ export default defineNuxtPlugin((nuxtApp) => {
       }))
       .sort((a, b) => a.id.localeCompare(b.id))
 
-    const tombstones = [...lotteryStore.sharedTombstones]
-      .sort((a, b) => a.id.localeCompare(b.id))
+    const tombstones = lotteryStore.sharedTombstones
+      .toSorted((a, b) => a.id.localeCompare(b.id))
 
     return JSON.stringify({ sharedTickets, tombstones })
   }
