@@ -1,3 +1,10 @@
+## [1.8.1](https://github.com/Redneck-Vibecoding/Loterias-PWA/compare/v1.8.0...v1.8.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **security:** bundle Nuxt UI Lucide icons locally and disable Iconify API fallback ([685c747](https://github.com/Redneck-Vibecoding/Loterias-PWA/commit/685c7474650db4aabee7f87c5a154698c6b94e13))
+
 # [1.8.0](https://github.com/Redneck-Vibecoding/Loterias-PWA/compare/v1.7.0...v1.8.0) (2026-12-24)
 
 
