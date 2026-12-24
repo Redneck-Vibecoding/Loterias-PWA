@@ -1,3 +1,16 @@
+# [1.8.0](https://github.com/Redneck-Vibecoding/Loterias-PWA/compare/v1.7.0...v1.8.0) (2026-12-24)
+
+
+### Bug Fixes
+
+* **ci:** sync lockfile optional peer for npm 10 and upgrade workflows to Node 22 ([7c5832e](https://github.com/Redneck-Vibecoding/Loterias-PWA/commit/7c5832e9423e11907297d2e13a5c7e59af1c54c8))
+* **security:** harden Google OAuth session, invite confirmation, photo URLs, and CSP ([886e3b1](https://github.com/Redneck-Vibecoding/Loterias-PWA/commit/886e3b11cd2a6526f9ce3bf645aa303360fc79b6))
+
+
+### Features
+
+* **security:** migrate Google Drive to least-privilege drive.file scope with Google Picker ([b9d2d46](https://github.com/Redneck-Vibecoding/Loterias-PWA/commit/b9d2d464a2fc3dd8480e6f310f01ad5058a2291f))
+
 # [1.7.0](https://github.com/Redneck-Vibecoding/Loterias-PWA/compare/v1.6.2...v1.7.0) (2026-12-17)
 
 
