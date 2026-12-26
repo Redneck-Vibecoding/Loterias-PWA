@@ -34,7 +34,7 @@
     "@vite-pwa/nuxt": "^1.1.0",
     "@vueuse/integrations": "^14.1.0",
     "browser-image-compression": "^2.0.2",
-    "nuxt": "^4.2.1",
+    "nuxt": "^4.7.1",
     "pdfjs-dist": "^4.10.38",
     "pinia": "^3.0.4",
     "tesseract.js": "^5.1.1",
