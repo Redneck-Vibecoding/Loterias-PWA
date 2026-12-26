@@ -1,3 +1,11 @@
+## [1.8.2](https://github.com/Redneck-Vibecoding/Loterias-PWA/compare/v1.8.1...v1.8.2) (2026-12-26)
+
+
+### Bug Fixes
+
+* **ci:** replace pull_request_target action with inline PR title check ([b6d7910](https://github.com/Redneck-Vibecoding/Loterias-PWA/commit/b6d7910ccbe18007971acde92fd616bc1d82d7a4))
+* **deps:** apply non-breaking npm security updates ([763c93f](https://github.com/Redneck-Vibecoding/Loterias-PWA/commit/763c93fb285eba2b4e2b2aec9091130e55e3a119))
+
 ## [1.8.1](https://github.com/Redneck-Vibecoding/Loterias-PWA/compare/v1.8.0...v1.8.1) (2026-12-24)
 
 
