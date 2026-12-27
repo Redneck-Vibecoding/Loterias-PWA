@@ -19,6 +19,16 @@ const isProcessing = ref(false)
 // Grayscale "document" mode is on by default: smaller, cleaner receipts.
 const grayscale = ref(true)
 
+const defaultSize = ({ imageSize }: { imageSize: { width: number, height: number } }) => ({
+  width: imageSize.width,
+  height: imageSize.height
+})
+
+const defaultPosition = () => ({
+  left: 0,
+  top: 0
+})
+
 const cancel = () => {
   isOpen.value = false
   emit('cancel')
@@ -31,14 +41,15 @@ const confirm = () => {
     return
   }
   isProcessing.value = true
-  // Export at high quality; grayscale + compression happen afterwards in ticket.ts.
+  // Export lossless PNG to preserve crisp edges for barcode detection and OCR;
+  // compressImageToDataUrl in TicketFormModal.vue handles JPEG compression for storage.
   canvas.toBlob((blob) => {
     isProcessing.value = false
     if (blob) {
       emit('confirm', blob, grayscale.value)
       isOpen.value = false
     }
-  }, 'image/jpeg', 0.9)
+  }, 'image/png')
 }
 </script>
 
@@ -69,6 +80,9 @@ const confirm = () => {
           <Cropper
             v-if="src" ref="cropperRef" :src="src"
             class="h-full w-full" :class="grayscale ? 'grayscale contrast-125' : ''"
+            :default-size="defaultSize"
+            :default-position="defaultPosition"
+            :canvas="{ maxWidth: 2400, maxHeight: 2400, imageSmoothingQuality: 'high' }"
             :stencil-props="{ movable: true, resizable: true }" />
         </div>
 
