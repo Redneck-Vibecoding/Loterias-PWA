@@ -16,6 +16,17 @@ import {
 import type { LotteryOrganization, LotteryStatus } from '~/utils/lotteryGames'
 import { isDateInPeriod, type PeriodFilter } from '~/utils/lotteryPeriods'
 import { sanitizeRasterImageDataUrl } from '~/utils/safeDataUrl'
+import {
+  getTicketDrawDates,
+  getTicketLastDrawDate,
+  normalizeDrawDates
+} from '~/utils/ticketDates'
+
+export interface TicketDrawVerificationRecord {
+  status: Exclude<LotteryStatus, 'pending'>
+  prize: number
+  checkedAt: string
+}
 
 export interface LotteryTicket {
   id: string
@@ -24,7 +35,11 @@ export interface LotteryTicket {
   game: string // e.g. 'bonoloto', 'primitiva', 'euromillones', 'cupon_diario', 'cuponazo', 'nacional', etc.
   gameName: string
   date: string // ISO string of purchase or registration
-  drawDate?: string // ISO string of the draw (fecha del sorteo)
+  drawDate?: string // ISO string of the primary draw (fecha del sorteo)
+  /** Sorted, deduplicated YYYY-MM-DD draw dates when a ticket plays multiple draws. */
+  drawDates?: string[]
+  /** Per-draw verification outcomes keyed by YYYY-MM-DD for multi-draw tickets. */
+  drawResults?: Record<string, TicketDrawVerificationRecord>
   numbers?: string // e.g. "04 15 23 38 42 49 (R: 5)", "74819 serie 4 frac 1"
   betsCount?: number // number of bets played
   barcode?: string // Scanned 1D/2D barcode or QR payload
@@ -83,8 +98,18 @@ export const removeLegacySampleTickets = (
 }
 
 const stripPersistedTicketPhoto = (ticket: LotteryTicket): LotteryTicket => {
-  const { ticketPhoto: _p, ...rest } = toRaw(ticket)
-  return rest as LotteryTicket
+  const { ticketPhoto: _p, drawDates, drawResults, ...rest } = toRaw(ticket)
+  const plain: LotteryTicket = { ...(rest as LotteryTicket) }
+  if (Array.isArray(drawDates)) {
+    plain.drawDates = Array.from(toRaw(drawDates))
+  }
+  if (drawResults && typeof drawResults === 'object') {
+    const rawResults = toRaw(drawResults)
+    plain.drawResults = Object.fromEntries(
+      Object.entries(rawResults).map(([key, value]) => [key, { ...toRaw(value) }])
+    )
+  }
+  return plain
 }
 
 const persistTicketsSnapshot = async (tickets: LotteryTicket[]): Promise<void> => {
@@ -192,7 +217,7 @@ export const useLotteryStore = defineStore('lottery', {
       let result = [...state.tickets]
 
       if (options?.period && options.period.type !== 'all') {
-        result = result.filter(t => isDateInPeriod(t.drawDate || t.date, options.period!))
+        result = result.filter(t => getTicketDrawDates(t).some(d => isDateInPeriod(d, options.period!)))
       }
 
       if (options?.organization && options.organization !== 'all') {
@@ -224,10 +249,10 @@ export const useLotteryStore = defineStore('lottery', {
         )
       }
 
-      // Sort by drawDate descending (most recent first)
+      // Sort by latest drawDate descending (most recent first)
       return result.sort((a, b) => {
-        const dateA = new Date(a.drawDate || a.date).getTime()
-        const dateB = new Date(b.drawDate || b.date).getTime()
+        const dateA = new Date(getTicketLastDrawDate(a) || a.date).getTime()
+        const dateB = new Date(getTicketLastDrawDate(b) || b.date).getTime()
         return dateB - dateA
       })
     },
@@ -318,8 +343,24 @@ export const useLotteryStore = defineStore('lottery', {
         tombstonesChanged = true
       }
 
+      const normalizedDates = normalizeDrawDates(ticket.drawDates, ticket.drawDate)
+      const cleanedDrawResults = (() => {
+        if (!ticket.drawResults || normalizedDates.length <= 1) return undefined
+        const allowed = new Set(normalizedDates)
+        const next: Record<string, TicketDrawVerificationRecord> = {}
+        for (const [key, value] of Object.entries(ticket.drawResults)) {
+          if (allowed.has(key) && value && value.status) {
+            next[key] = value
+          }
+        }
+        return Object.keys(next).length > 0 ? next : undefined
+      })()
+
       const preparedTicket = await prepareTicketForSave({
         ...ticket,
+        drawDate: normalizedDates[0] ?? ticket.drawDate,
+        drawDates: normalizedDates.length > 1 ? normalizedDates : undefined,
+        drawResults: cleanedDrawResults,
         ...(ticket.shared && !ticket.sharedBy && existing?.sharedBy ? { sharedBy: existing.sharedBy } : {}),
         ...(ticket.shared && !ticket.sharedUpdatedBy && existing?.sharedUpdatedBy ? { sharedUpdatedBy: existing.sharedUpdatedBy } : {}),
         updatedAt: now,
@@ -437,6 +478,9 @@ export const useLotteryStore = defineStore('lottery', {
 
       ticket.status = status
       ticket.prize = status === 'won' ? Math.max(0, prizeAmount) : (status === 'refund' ? ticket.cost : 0)
+      if (status === 'pending') {
+        ticket.drawResults = undefined
+      }
       ticket.updatedAt = new Date().toISOString()
 
       await persistTicketsSnapshot(this.tickets)
@@ -446,25 +490,69 @@ export const useLotteryStore = defineStore('lottery', {
       ticketId: string,
       status: LotteryStatus,
       prizeAmount: number,
-      options?: { markVerified?: boolean }
+      options?: { markVerified?: boolean, drawDate?: string }
     ): Promise<void> {
       const ticket = this.tickets.find(t => t.id === ticketId)
       if (!ticket) return
 
-      ticket.status = status
-      if (status === 'won') {
-        ticket.prize = Math.max(0, prizeAmount)
-      } else if (status === 'refund') {
-        ticket.prize = prizeAmount > 0 ? prizeAmount : ticket.cost
+      const now = new Date().toISOString()
+      const drawDates = getTicketDrawDates(ticket)
+
+      if (drawDates.length > 1 && options?.drawDate && drawDates.includes(options.drawDate)) {
+        let nextResults: Record<string, TicketDrawVerificationRecord> = {
+          ...(ticket.drawResults ?? {})
+        }
+        if (status === 'pending') {
+          nextResults = Object.fromEntries(
+            Object.entries(nextResults).filter(([key]) => key !== options.drawDate)
+          )
+        } else {
+          const perDrawRefund = Math.round((ticket.cost / drawDates.length) * 100) / 100
+          const resolvedPrize = status === 'won'
+            ? Math.max(0, prizeAmount)
+            : (status === 'refund' ? (prizeAmount > 0 ? prizeAmount : perDrawRefund) : 0)
+          nextResults[options.drawDate] = {
+            status,
+            prize: Math.round(resolvedPrize * 100) / 100,
+            checkedAt: now
+          }
+        }
+
+        ticket.drawResults = Object.keys(nextResults).length > 0 ? nextResults : undefined
+
+        const recordedEntries = drawDates
+          .map(date => nextResults[date])
+          .filter((entry): entry is TicketDrawVerificationRecord => Boolean(entry))
+
+        ticket.prize = Math.round(
+          recordedEntries.reduce((sum, entry) => sum + entry.prize, 0) * 100
+        ) / 100
+
+        if (recordedEntries.length < drawDates.length) {
+          ticket.status = 'pending'
+        } else if (recordedEntries.some(entry => entry.status === 'won')) {
+          ticket.status = 'won'
+        } else if (recordedEntries.some(entry => entry.status === 'refund')) {
+          ticket.status = 'refund'
+        } else {
+          ticket.status = 'lost'
+        }
       } else {
-        ticket.prize = 0
+        ticket.status = status
+        if (status === 'won') {
+          ticket.prize = Math.max(0, prizeAmount)
+        } else if (status === 'refund') {
+          ticket.prize = prizeAmount > 0 ? prizeAmount : ticket.cost
+        } else {
+          ticket.prize = 0
+        }
       }
 
       if (options?.markVerified) {
         ticket.verified = true
       }
 
-      ticket.updatedAt = new Date().toISOString()
+      ticket.updatedAt = now
       await persistTicketsSnapshot(this.tickets)
     },
 

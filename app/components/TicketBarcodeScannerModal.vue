@@ -20,6 +20,8 @@ const isOpen = defineModel<boolean>('open', { default: false })
 const { initAudio, triggerFeedback } = useScanFeedback()
 
 const facingMode = ref<'environment' | 'user'>('environment')
+const constraintTier = ref<'hd' | 'basic' | 'any'>('hd')
+const isCameraReady = ref(false)
 const torchSupported = ref(false)
 const torchActive = ref(false)
 const cameraError = ref<string | null>(null)
@@ -27,17 +29,31 @@ const imageError = ref<string | null>(null)
 const isScanningImage = ref(false)
 const imageInputRef = ref<HTMLInputElement | null>(null)
 
-const cameraConstraints = computed<MediaTrackConstraints>(() => ({
-  facingMode: facingMode.value
-}))
+const cameraConstraints = computed<MediaTrackConstraints>(() => {
+  if (constraintTier.value === 'hd') {
+    return {
+      facingMode: { ideal: facingMode.value },
+      width: { ideal: 1280 },
+      height: { ideal: 720 }
+    }
+  }
+  if (constraintTier.value === 'basic') {
+    return { facingMode: facingMode.value }
+  }
+  return {}
+})
 
 watch(isOpen, (open) => {
   if (open) {
+    configureBarcodeDetector()
     cameraError.value = null
     imageError.value = null
+    constraintTier.value = 'hd'
+    isCameraReady.value = false
     torchActive.value = false
     void initAudio()
   } else {
+    isCameraReady.value = false
     torchActive.value = false
   }
 })
@@ -77,11 +93,20 @@ const onDetect = (detectedCodes: DetectedBarcode[]) => {
 const onCameraOn = (capabilities: Partial<MediaTrackCapabilities>) => {
   const caps = capabilities as Record<string, unknown>
   torchSupported.value = 'torch' in caps && Boolean(caps.torch)
+  isCameraReady.value = true
   cameraError.value = null
 }
 
 const onCameraError = (err: { name?: string, message?: string }) => {
   const errorName = err?.name || ''
+  isCameraReady.value = false
+
+  // Step down camera constraints automatically when the device rejects HD/facingMode hints.
+  if (errorName === 'OverconstrainedError' && constraintTier.value !== 'any') {
+    constraintTier.value = constraintTier.value === 'hd' ? 'basic' : 'any'
+    return
+  }
+
   switch (errorName) {
     case 'NotAllowedError':
       cameraError.value = 'Permiso de cámara denegado. Puedes conceder permiso o leer el código desde una imagen.'
@@ -101,6 +126,9 @@ const onCameraError = (err: { name?: string, message?: string }) => {
     case 'InsecureContextError':
       cameraError.value = 'El acceso a la cámara requiere HTTPS o localhost.'
       break
+    case 'StreamLoadTimeoutError':
+      cameraError.value = 'La cámara tardó demasiado en responder. Pulsa reintentar o lee el código desde una imagen.'
+      break
     default:
       cameraError.value = err?.message || 'No se pudo iniciar la cámara para escanear.'
   }
@@ -108,11 +136,15 @@ const onCameraError = (err: { name?: string, message?: string }) => {
 
 const toggleFacingMode = () => {
   facingMode.value = facingMode.value === 'environment' ? 'user' : 'environment'
+  constraintTier.value = 'hd'
+  isCameraReady.value = false
   torchActive.value = false
 }
 
 const retryCamera = () => {
   cameraError.value = null
+  constraintTier.value = 'hd'
+  isCameraReady.value = false
 }
 
 const triggerImageSelect = () => {
@@ -161,7 +193,12 @@ const onImageSelected = async (event: Event) => {
       <div v-if="isOpen" class="fixed inset-0 z-[60] flex items-stretch sm:items-center justify-center sm:p-4">
         <div class="fixed inset-0 bg-gray-900/75 backdrop-blur-xs" @click="isOpen = false" />
 
-        <div class="relative z-10 w-full sm:max-w-lg bg-white dark:bg-gray-900 sm:rounded-3xl shadow-2xl border border-gray-200 dark:border-gray-800 flex flex-col max-h-[100dvh] overflow-hidden">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="barcode-scanner-title"
+          class="relative z-10 w-full sm:max-w-lg bg-white dark:bg-gray-900 sm:rounded-3xl shadow-2xl border border-gray-200 dark:border-gray-800 flex flex-col max-h-[100dvh] overflow-hidden"
+        >
           <!-- Header -->
           <div class="flex items-center justify-between p-4 border-b border-gray-100 dark:border-gray-800">
             <div class="flex items-center gap-2.5">
@@ -169,7 +206,7 @@ const onImageSelected = async (event: Event) => {
                 <UIcon name="i-heroicons-qr-code" class="size-5" />
               </div>
               <div>
-                <h2 class="text-base font-black text-gray-900 dark:text-white">
+                <h2 id="barcode-scanner-title" class="text-base font-black text-gray-900 dark:text-white">
                   Escanear Código de Barras / QR
                 </h2>
                 <p class="text-[11px] text-gray-500 dark:text-gray-400">
@@ -178,7 +215,14 @@ const onImageSelected = async (event: Event) => {
               </div>
             </div>
 
-            <UButton icon="i-heroicons-x-mark" color="neutral" variant="ghost" size="sm" @click="isOpen = false" />
+            <UButton
+              icon="i-heroicons-x-mark"
+              color="neutral"
+              variant="ghost"
+              size="sm"
+              aria-label="Cerrar escáner"
+              @click="isOpen = false"
+            />
           </div>
 
           <!-- Camera Preview or Error State -->
@@ -196,12 +240,13 @@ const onImageSelected = async (event: Event) => {
                 @error="onCameraError"
               />
 
-              <div v-else-if="cameraError" class="p-6 text-center space-y-3 text-white max-w-xs">
+              <div v-else-if="cameraError" class="p-6 text-center space-y-3 text-white max-w-xs" role="alert">
                 <UIcon name="i-heroicons-exclamation-triangle" class="size-10 text-amber-400 mx-auto" />
                 <p class="text-xs text-gray-200 leading-relaxed">
                   {{ cameraError }}
                 </p>
                 <UButton
+                  type="button"
                   size="xs"
                   color="primary"
                   variant="subtle"
@@ -214,9 +259,21 @@ const onImageSelected = async (event: Event) => {
               <!-- Viewfinder Guide Overlay -->
               <div
                 v-if="!cameraError"
-                class="pointer-events-none absolute inset-0 flex items-center justify-center p-6"
+                class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center p-6 gap-2.5"
               >
-                <div class="w-full max-w-xs h-32 rounded-2xl border-2 border-dashed border-white/60 shadow-inner" />
+                <div class="relative w-64 h-44 sm:w-72 sm:h-48 rounded-2xl border border-white/40 shadow-inner">
+                  <span class="absolute -top-0.5 -left-0.5 size-6 border-t-4 border-l-4 border-emerald-400 rounded-tl-xl" />
+                  <span class="absolute -top-0.5 -right-0.5 size-6 border-t-4 border-r-4 border-emerald-400 rounded-tr-xl" />
+                  <span class="absolute -bottom-0.5 -left-0.5 size-6 border-b-4 border-l-4 border-emerald-400 rounded-bl-xl" />
+                  <span class="absolute -bottom-0.5 -right-0.5 size-6 border-b-4 border-r-4 border-emerald-400 rounded-br-xl" />
+                </div>
+                <span
+                  role="status"
+                  aria-live="polite"
+                  class="px-2.5 py-1 rounded-full bg-slate-950/70 backdrop-blur-xs text-[11px] font-semibold text-white"
+                >
+                  {{ isCameraReady ? 'Cámara activa · Buscando QR o código de barras…' : 'Iniciando cámara…' }}
+                </span>
               </div>
             </div>
 
@@ -224,13 +281,15 @@ const onImageSelected = async (event: Event) => {
               Apunta al código de barras del décimo (Code 128, EAN-13, ITF) o al código QR del resguardo.
             </p>
 
-            <UAlert
-              v-if="imageError"
-              color="warning"
-              variant="soft"
-              icon="i-heroicons-exclamation-triangle"
-              :title="imageError"
-            />
+            <div role="status" aria-live="polite">
+              <UAlert
+                v-if="imageError"
+                color="warning"
+                variant="soft"
+                icon="i-heroicons-exclamation-triangle"
+                :title="imageError"
+              />
+            </div>
           </div>
 
           <!-- Controls Footer -->

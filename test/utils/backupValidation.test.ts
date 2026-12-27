@@ -160,6 +160,40 @@ describe('backupValidation', () => {
       expect(Object.prototype.hasOwnProperty.call(result, 'extraUnknownField')).toBe(false)
       expect(({} as Record<string, unknown>).polluted).toBeUndefined()
     })
+
+    it('sanitizes drawDates and drawResults safely and drops invalid or dangerous keys', () => {
+      const raw = JSON.parse(`{
+        "id": "ticket-multi",
+        "title": "Euromillones Semanal",
+        "organization": "onlae",
+        "game": "euromillones",
+        "gameName": "Euromillones",
+        "date": "2026-12-27",
+        "drawDate": "2027-01-01",
+        "drawDates": ["2027-01-01", "2026-12-29", "invalid-date", "2026-12-29"],
+        "drawResults": {
+          "2026-12-29": { "status": "won", "prize": 12.345, "checkedAt": "2026-12-30T10:00:00.000Z" },
+          "2026-12-30": { "status": "pending", "prize": 0, "checkedAt": "2026-12-30T10:00:00.000Z" },
+          "bad-key": { "status": "lost", "prize": 0, "checkedAt": "2026-12-30T10:00:00.000Z" },
+          "__proto__": { "status": "won", "prize": 999, "checkedAt": "2026-12-30T10:00:00.000Z" }
+        },
+        "cost": 5,
+        "prize": 12.35,
+        "status": "pending"
+      }`)
+
+      const result = sanitizeImportedTicket(raw)
+      expect(result?.drawDate).toBe('2026-12-29')
+      expect(result?.drawDates).toEqual(['2026-12-29', '2027-01-01'])
+      expect(result?.drawResults).toEqual({
+        '2026-12-29': {
+          status: 'won',
+          prize: 12.35,
+          checkedAt: '2026-12-30T10:00:00.000Z'
+        }
+      })
+      expect(Object.prototype.hasOwnProperty.call(result?.drawResults, '__proto__')).toBe(false)
+    })
   })
 
   describe('sanitizeImportedSettings', () => {

@@ -641,5 +641,59 @@ describe('useTicketVerification', () => {
     await verification.deleteDrawResult('bonoloto:2026-12-14')
     expect(sorteosStore.buscar('bonoloto', '2026-12-14')).toBeUndefined()
   })
+
+  it('evaluates and confirms multi-date tickets one draw at a time and accumulates total prize', async () => {
+    const lotteryStore = useLotteryStore()
+    await lotteryStore.saveTicket(
+      buildTicket({
+        id: 't-euro-multi',
+        title: 'Euromillones Semanal',
+        game: 'euromillones',
+        gameName: 'Euromillones',
+        date: '2026-12-27',
+        drawDate: '2026-12-29',
+        drawDates: ['2026-12-29', '2027-01-01'],
+        numbers: '05 12 23 34 45 + 02 09',
+        cost: 5,
+        verified: true
+      })
+    )
+
+    const verification = useTicketVerification({ today: () => '2027-01-05' })
+    await verification.initialize()
+
+    await verification.saveDrawResult({
+      juego: 'euromillones',
+      fecha: '2026-12-29',
+      numeros: [5, 12, 23, 30, 40],
+      estrellas: [1, 3],
+      premios: [{ categoria: '10', importe: 9.5 }],
+      origen: 'manual'
+    })
+    await verification.saveDrawResult({
+      juego: 'euromillones',
+      fecha: '2027-01-01',
+      numeros: [5, 12, 20, 30, 40],
+      estrellas: [2, 4],
+      premios: [{ categoria: '12', importe: 6.2 }],
+      origen: 'manual'
+    })
+
+    expect(verification.proposals.value).toHaveLength(2)
+
+    const firstConfirm = await verification.confirmProposal('t-euro-multi', { drawDate: '2026-12-29' })
+    expect(firstConfirm.ok).toBe(true)
+    const afterFirst = lotteryStore.tickets.find(t => t.id === 't-euro-multi')!
+    expect(afterFirst.status).toBe('pending')
+    expect(afterFirst.prize).toBe(9.5)
+    expect(verification.proposals.value).toHaveLength(1)
+
+    const secondConfirm = await verification.confirmProposal('t-euro-multi', { drawDate: '2027-01-01' })
+    expect(secondConfirm.ok).toBe(true)
+    const afterSecond = lotteryStore.tickets.find(t => t.id === 't-euro-multi')!
+    expect(afterSecond.status).toBe('won')
+    expect(afterSecond.prize).toBe(15.7)
+    expect(verification.proposals.value).toHaveLength(0)
+  })
 })
 

@@ -12,6 +12,7 @@ import {
   getPeriodSummaryLabel,
   isDateInPeriod
 } from '~/utils/lotteryPeriods'
+import { getTicketDrawDates, getTicketPrimaryDrawDate } from '~/utils/ticketDates'
 
 const lotteryStore = useLotteryStore()
 const { tickets } = storeToRefs(lotteryStore)
@@ -32,7 +33,7 @@ watch(selectedOrg, () => {
   selectedGame.value = 'all'
 })
 
-const allDates = computed(() => tickets.value.map(t => t.drawDate || t.date))
+const allDates = computed(() => tickets.value.flatMap(t => getTicketDrawDates(t)))
 
 // Filtered Tickets
 const filteredTickets = computed(() => {
@@ -127,7 +128,7 @@ const recentWeeksTimeline = computed(() => {
     const weekTickets = tickets.value.filter(t => {
       if (selectedOrg.value !== 'all' && t.organization !== selectedOrg.value) return false
       if (selectedGame.value !== 'all' && t.game !== selectedGame.value) return false
-      return isDateInPeriod(t.drawDate || t.date, weekFilter)
+      return isDateInPeriod(getTicketPrimaryDrawDate(t) || t.date, weekFilter)
     })
 
     const cost = weekTickets.reduce((sum, t) => sum + (t.cost || 0), 0)

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { parseLotteryTicketText } from '~/utils/lotteryOcr'
 
 describe('lotteryOcr', () => {
-  it('detects Euromillones tickets and extracts details', () => {
+  it('detects Euromillones single-draw tickets and extracts numbers, stars, cost, and draw date', () => {
     const rawOcrText = `
       LOTERIAS Y APUESTAS DEL ESTADO
       EUROMILLONES
@@ -15,13 +15,84 @@ describe('lotteryOcr', () => {
     const parsed = parseLotteryTicketText(rawOcrText)
     expect(parsed.organization).toBe('onlae')
     expect(parsed.game).toBe('euromillones')
+    expect(parsed.detectedGame).toBe(true)
+    expect(parsed.detectedCost).toBe(true)
+    expect(parsed.detectedDrawDate).toBe(true)
+    expect(parsed.detectedNumbers).toBe(true)
     expect(parsed.cost).toBe(5.00)
     expect(parsed.betsCount).toBe(2)
     expect(parsed.drawDate).toBe('2026-11-20')
+    expect(parsed.drawDates).toEqual(['2026-11-20'])
+    expect(parsed.numbers).toBe('08 19 24 33 46 + 02 08')
   })
 
-  it('detects Cuponazo ONCE tickets', () => {
+  it('extracts multi-date Euromillones receipts with Spanish month names, two-line stars, sale timestamp trap, and noisy euro symbol', () => {
     const rawOcrText = `
+      LOTERIAS Y APUESTAS DEL ESTADO
+      RECEPTOR: 28001 MADRID
+      EXP: 27/12/26 11:34
+      EUROMILLONES
+      MAR 29 DIC 26
+      VIE 01 ENE 27
+      1: 08 19 24 33 46
+      ESTRELLAS: 02 08
+      2: 04 11 22 35 49 * 03 11
+      TOTAL 10 , 00 E
+    `
+
+    const parsed = parseLotteryTicketText(rawOcrText)
+    expect(parsed.game).toBe('euromillones')
+    expect(parsed.drawDates).toEqual(['2026-12-29', '2027-01-01'])
+    expect(parsed.drawDate).toBe('2026-12-29')
+    expect(parsed.title).toBe('Euromillones (2 sorteos)')
+    expect(parsed.cost).toBe(10.00)
+    expect(parsed.betsCount).toBe(2)
+    expect(parsed.numbers).toBe('08 19 24 33 46 + 02 08\n04 11 22 35 49 + 03 11')
+  })
+
+  it('extracts Bonoloto and Primitiva combinations, reintegro, and ignores postal codes and numeric combinations mistaken as dates', () => {
+    const bonolotoWeekly = `
+      BONOLOTO
+      ADM. 28013 MADRID
+      VALIDEZ: DEL 28/12/26 AL 03/01/27
+      1: 04 12 23 31 40 48
+      2: 01 07 15 22 33 44
+      R: 6
+      EXP 27/12/26 10:15
+      IMPORTE 7,00 €
+    `
+    const parsedBono = parseLotteryTicketText(bonolotoWeekly)
+    expect(parsedBono.game).toBe('bonoloto')
+    expect(parsedBono.drawDates).toEqual([
+      '2026-12-28',
+      '2026-12-29',
+      '2026-12-30',
+      '2026-12-31',
+      '2027-01-01',
+      '2027-01-02',
+      '2027-01-03'
+    ])
+    expect(parsedBono.numbers).toBe('04 12 23 31 40 48\n01 07 15 22 33 44 (R: 6)')
+    expect(parsedBono.betsCount).toBe(2)
+    expect(parsedBono.cost).toBe(7.00)
+
+    const primitivaMulti = `
+      LA PRIMITIVA
+      LUN 28 DIC 26
+      2 SORTEOS
+      04-12-23 31 40 49
+      REINTEGRO: 3
+      TOTAL: 2,00 EUR
+    `
+    const parsedPrim = parseLotteryTicketText(primitivaMulti)
+    expect(parsedPrim.game).toBe('primitiva')
+    expect(parsedPrim.drawDates).toEqual(['2026-12-28', '2026-12-31'])
+    expect(parsedPrim.numbers).toBe('04 12 23 31 40 49 (R: 3)')
+    expect(parsedPrim.cost).toBe(2.00)
+  })
+
+  it('detects Cuponazo ONCE and Lotería Nacional while avoiding postal code traps', () => {
+    const cuponazoText = `
       ORGANIZACION NACIONAL DE CIEGOS ESPAÑOLES
       CUPONAZO DE LA ONCE
       VIERNES 21/11/2026
@@ -30,35 +101,27 @@ describe('lotteryOcr', () => {
       PRECIO: 3,00 €
     `
 
-    const parsed = parseLotteryTicketText(rawOcrText)
+    const parsed = parseLotteryTicketText(cuponazoText)
     expect(parsed.organization).toBe('once')
     expect(parsed.game).toBe('cuponazo')
     expect(parsed.cost).toBe(3.00)
     expect(parsed.numbers).toContain('84920')
-  })
 
-  it('detects Bonoloto and Lotería Nacional', () => {
-    const bonolotoText = 'LOTERIAS DEL ESTADO BONOLOTO 15/11/2026 PRECIO 1,00€'
-    const parsedBono = parseLotteryTicketText(bonolotoText)
-    expect(parsedBono.organization).toBe('onlae')
-    expect(parsedBono.game).toBe('bonoloto')
-    expect(parsedBono.cost).toBe(1.00)
-
-    const nacionalText = 'LOTERIA NACIONAL SORTEO DEL JUEVES 12/11/2026 DECIMO 54201 PRECIO 3,00€'
+    const nacionalText = `
+      LOTERÍA NACIONAL
+      28013 MADRID
+      SORTEO SÁBADO 21/11/2026
+      DÉCIMO 04.215 FRACCIÓN 3 SERIE 2
+      PRECIO 6,00€
+    `
     const parsedNac = parseLotteryTicketText(nacionalText)
     expect(parsedNac.organization).toBe('onlae')
     expect(parsedNac.game).toBe('nacional')
-    expect(parsedNac.cost).toBe(3.00)
-
-    const accentedNacionalText = 'LOTERÍA NACIONAL SORTEO SÁBADO 21/11/2026 DÉCIMO 04215 FRACCIÓN 3 SERIE 2 PRECIO 6,00€'
-    const parsedAccentedNac = parseLotteryTicketText(accentedNacionalText)
-    expect(parsedAccentedNac.organization).toBe('onlae')
-    expect(parsedAccentedNac.game).toBe('nacional')
-    expect(parsedAccentedNac.cost).toBe(6.00)
-    expect(parsedAccentedNac.numbers).toBe('04215 Frac. 3 Serie 2')
+    expect(parsedNac.cost).toBe(6.00)
+    expect(parsedNac.numbers).toBe('04215 Frac. 3 Serie 2')
   })
 
-  it('detects all remaining ONLAE, ONCE, and Otros games plus 2-digit year dates', () => {
+  it('detects all remaining ONLAE, ONCE, and Otros games and marks unrecognized text honestly', () => {
     const samples: Array<[string, string, 'onlae' | 'once' | 'otros']> = [
       ['LA PRIMITIVA 05/03/26 TOTAL: 2,00', 'primitiva', 'onlae'],
       ['EL GORDO DE LA PRIMITIVA 08-03-26', 'gordo_primitiva', 'onlae'],
@@ -81,6 +144,7 @@ describe('lotteryOcr', () => {
       const parsed = parseLotteryTicketText(text)
       expect(parsed.game).toBe(expectedGame)
       expect(parsed.organization).toBe(expectedOrg)
+      expect(parsed.detectedGame).toBe(true)
     }
 
     const shortYear = parseLotteryTicketText('LA PRIMITIVA 5/3/26')
@@ -89,7 +153,12 @@ describe('lotteryOcr', () => {
     expect(shortYear.betsCount).toBe(1)
 
     const fallback = parseLotteryTicketText('TEXTO SIN PALABRAS CLAVE')
-    expect(fallback.game).toBe('bonoloto')
+    expect(fallback.detectedGame).toBe(false)
+    expect(fallback.detectedDrawDate).toBe(false)
+    expect(fallback.detectedCost).toBe(false)
+    expect(fallback.detectedNumbers).toBe(false)
+    expect(fallback.drawDates).toEqual([])
+    expect(fallback.numbers).toBeUndefined()
     expect(fallback.drawDate).toMatch(/^\d{4}-\d{2}-\d{2}$/)
   })
 })

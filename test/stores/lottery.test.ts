@@ -327,4 +327,46 @@ describe('useLotteryStore', () => {
     expect(await getTickets()).toEqual([])
     expect(await getSharedTombstones()).toEqual([])
   })
+
+  it('normalizes multi-date tickets, filters across any draw date, and aggregates per-draw verification outcomes', async () => {
+    const store = useLotteryStore()
+    const saved = await store.saveTicket(buildTicket({
+      id: 't-multi-euro',
+      game: 'euromillones',
+      gameName: 'Euromillones',
+      date: '2026-12-27',
+      drawDate: '2027-01-01',
+      drawDates: ['2027-01-01', '2026-12-29', '2026-12-29'],
+      cost: 5
+    }))
+
+    expect(saved.ticket.drawDate).toBe('2026-12-29')
+    expect(saved.ticket.drawDates).toEqual(['2026-12-29', '2027-01-01'])
+
+    // Matches December 2026 AND January 2027 period filters
+    expect(store.getFilteredTickets({ period: { type: 'month', year: 2026, month: 12 } }).map(t => t.id)).toEqual(['t-multi-euro'])
+    expect(store.getFilteredTickets({ period: { type: 'month', year: 2027, month: 1 } }).map(t => t.id)).toEqual(['t-multi-euro'])
+
+    // Confirming first draw keeps ticket pending while recording prize
+    await store.applyVerificationResult('t-multi-euro', 'won', 12.5, {
+      markVerified: true,
+      drawDate: '2026-12-29'
+    })
+    expect(store.tickets[0]?.status).toBe('pending')
+    expect(store.tickets[0]?.prize).toBe(12.5)
+    expect(store.tickets[0]?.verified).toBe(true)
+    expect(store.tickets[0]?.drawResults?.['2026-12-29']?.status).toBe('won')
+
+    // Confirming second draw finalizes ticket status and aggregates prizes
+    await store.applyVerificationResult('t-multi-euro', 'lost', 0, {
+      drawDate: '2027-01-01'
+    })
+    expect(store.tickets[0]?.status).toBe('won')
+    expect(store.tickets[0]?.prize).toBe(12.5)
+    expect(store.tickets[0]?.drawResults?.['2027-01-01']?.status).toBe('lost')
+
+    // Resetting to pending clears per-draw verification results
+    await store.updatePrizeStatus('t-multi-euro', 'pending')
+    expect(store.tickets[0]?.drawResults).toBeUndefined()
+  })
 })

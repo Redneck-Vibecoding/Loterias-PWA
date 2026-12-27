@@ -244,6 +244,36 @@ describe('googleDriveSync utilities', () => {
       expect(parsed.tickets.find(t => t.id === 't-js')?.ticketPhotoDataUrl).toBeUndefined()
       expect(parsed.tickets.find(t => t.id === 't-https')?.ticketPhotoDataUrl).toBeUndefined()
     })
+
+    it('preserves and sanitizes drawDates and drawResults in shared ticket payloads', () => {
+      const raw = JSON.parse(`{
+        "id": "t-multi-shared",
+        "title": "Euromillones",
+        "organization": "onlae",
+        "game": "euromillones",
+        "gameName": "Euromillones",
+        "date": "2026-12-27",
+        "drawDate": "2027-01-01",
+        "drawDates": ["2027-01-01", "2026-12-29", "not-a-date", "2026-12-29"],
+        "drawResults": {
+          "2026-12-29": { "status": "won", "prize": 9.5, "checkedAt": "2026-12-30T10:00:00.000Z" },
+          "2027-01-01": { "status": "pending", "prize": 0, "checkedAt": "2027-01-02T10:00:00.000Z" },
+          "__proto__": { "status": "won", "prize": 999, "checkedAt": "2026-12-30T10:00:00.000Z" }
+        },
+        "cost": 5,
+        "prize": 9.5,
+        "status": "pending",
+        "shared": true,
+        "createdAt": "2026-12-27T10:00:00.000Z",
+        "updatedAt": "2026-12-30T10:00:00.000Z"
+      }`)
+
+      const sanitized = sanitizeSharedTicketPayload(raw)
+      expect(sanitized?.drawDates).toEqual(['2026-12-29', '2027-01-01'])
+      expect(sanitized?.drawResults).toEqual({
+        '2026-12-29': { status: 'won', prize: 9.5, checkedAt: '2026-12-30T10:00:00.000Z' }
+      })
+    })
   })
 
   describe('toSharedTicketPayload & fromSharedTicketPayload', () => {

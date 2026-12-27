@@ -6,6 +6,7 @@ import type {
   JuegoComprobable
 } from '../../types/sorteo'
 import type { LotteryStatus } from '../lotteryGames'
+import { getTicketDrawDates, getTicketLastDrawDate } from '../ticketDates'
 import { fechaLimiteCobroAprox } from './lote'
 import { esJuegoComprobable } from './reglas'
 
@@ -251,11 +252,68 @@ export function adaptTicketToCheckable(ticket: LotteryTicket): BoletoComprobable
   }
 }
 
+export function buildMultiDrawCheckableId(ticketId: string, drawDate: string): string {
+  return `${ticketId}::${drawDate}`
+}
+
+/**
+ * Expands a LotteryTicket into one BoletoComprobable per scheduled draw date.
+ * Single-date tickets keep `id: ticket.id` for full backward compatibility.
+ */
+export function adaptTicketToCheckables(ticket: LotteryTicket): BoletoComprobable[] {
+  const normalizedGame = normalizeCheckableGame(ticket.game, ticket.gameName)
+  if (!normalizedGame) return []
+
+  const drawDates = getTicketDrawDates(ticket)
+  if (drawDates.length === 0) return []
+
+  if (drawDates.length === 1) {
+    const single = adaptTicketToCheckable({ ...ticket, drawDate: drawDates[0] })
+    return single ? [single] : []
+  }
+
+  const parsed = parseTicketNumbers(ticket.numbers, normalizedGame)
+  const isVerified = ticket.verified === true && !ticket.ocrExtracted ? true : ticket.verified === true
+
+  let costeUnitario: number | undefined
+  if (normalizedGame === 'nacional') {
+    if (parsed.bets.length === 1 && ticket.betsCount && ticket.betsCount > 1) {
+      parsed.bets[0]!.decimos = ticket.betsCount
+    }
+    if (ticket.cost > 0) {
+      const units = Math.max(1, ticket.betsCount || parsed.bets.length || 1)
+      costeUnitario = Math.round((ticket.cost / units) * 100) / 100
+    }
+  }
+
+  const hasPerDrawResults = Boolean(ticket.drawResults && Object.keys(ticket.drawResults).length > 0)
+
+  return drawDates.map((fechaSorteo) => {
+    const perDraw = ticket.drawResults?.[fechaSorteo]
+    const estadoActual = perDraw
+      ? mapTicketStatusToVerificationState(perDraw.status)
+      : (!hasPerDrawResults && ticket.status !== 'pending'
+          ? mapTicketStatusToVerificationState(ticket.status)
+          : 'pendiente')
+
+    return {
+      id: buildMultiDrawCheckableId(ticket.id, fechaSorteo),
+      ticketId: ticket.id,
+      juego: normalizedGame,
+      fechaSorteo,
+      apuestas: parsed.bets,
+      reintegro: parsed.refund,
+      costeUnitario,
+      verificado: isVerified,
+      estadoActual
+    }
+  })
+}
+
 export function adaptTicketsToCheckable(tickets: LotteryTicket[]): BoletoComprobable[] {
   const result: BoletoComprobable[] = []
   for (const ticket of tickets) {
-    const adapted = adaptTicketToCheckable(ticket)
-    if (adapted) result.push(adapted)
+    result.push(...adaptTicketToCheckables(ticket))
   }
   return result
 }
@@ -283,7 +341,7 @@ export function getPrizeClaimInfo(
   const normalizedGame = normalizeCheckableGame(ticket.game, ticket.gameName)
   if (!normalizedGame) return null
 
-  const drawDate = normalizeDrawDate(ticket.drawDate, ticket.date)
+  const drawDate = getTicketLastDrawDate(ticket) || normalizeDrawDate(ticket.drawDate, ticket.date)
   if (!drawDate) return null
 
   const deadlineDate = fechaLimiteCobroAprox(normalizedGame, drawDate)

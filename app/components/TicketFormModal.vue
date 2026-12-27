@@ -15,7 +15,15 @@ import {
   type ScannedBarcode
 } from '~/utils/barcode'
 import { parseLotteryTicketText } from '~/utils/lotteryOcr'
-import { recognizeImages } from '~/utils/ocr'
+import { recognizeTicketImage } from '~/utils/ocr'
+import {
+  formatShortDrawDate,
+  getTicketDrawDates,
+  getUpcomingDrawDates,
+  getWeekDrawDatesForGame,
+  isValidIsoDate,
+  normalizeDrawDates
+} from '~/utils/ticketDates'
 
 const props = defineProps<{
   initialData?: LotteryTicket | null
@@ -32,6 +40,11 @@ const toast = useToast()
 const isEditing = computed(() => Boolean(props.initialData?.id))
 const isProcessingImage = ref(false)
 const isRunningOcr = ref(false)
+const ocrProgress = ref(0)
+const lastOcrRawText = ref('')
+const showOcrRawText = ref(false)
+const lastCroppedBlob = ref<Blob | null>(null)
+const isApplyingAutoFill = ref(false)
 
 // Cropper modal state
 const isCropperOpen = ref(false)
@@ -42,6 +55,8 @@ const isBarcodeScannerOpen = ref(false)
 const cameraInputRef = ref<HTMLInputElement | null>(null)
 const fileInputRef = ref<HTMLInputElement | null>(null)
 
+const getTodayIso = (): string => new Date().toISOString().slice(0, 10)
+
 // Form State
 const state = reactive({
   id: '',
@@ -49,8 +64,9 @@ const state = reactive({
   organization: 'onlae' as LotteryOrganization,
   game: 'bonoloto',
   gameName: 'Bonoloto',
-  date: new Date().toISOString().slice(0, 10),
-  drawDate: new Date().toISOString().slice(0, 10),
+  date: getTodayIso(),
+  drawDate: getTodayIso(),
+  drawDates: [getTodayIso()] as string[],
   numbers: '',
   betsCount: 1,
   barcode: undefined as string | undefined,
@@ -70,17 +86,103 @@ const state = reactive({
 
 const costInput = ref('1.00')
 const prizeInput = ref('0.00')
+const dateInputValue = ref(getTodayIso())
+const multiDateMode = ref(false)
 
 const gamesList = computed(() => getGamesByOrganization(state.organization))
+const currentGameDef = computed(() => getGameById(state.game))
+const supportsMultiDraw = computed(() => Boolean(currentGameDef.value.supportsMultiDraw))
+
+const upcomingDrawOptions = computed(() => {
+  if (!supportsMultiDraw.value) return []
+  const anchor = state.drawDates[0] || getTodayIso()
+  const count = state.game === 'bonoloto' ? 7 : 4
+  return getUpcomingDrawDates(state.game, anchor, count)
+})
+
+const syncPrimaryDrawDate = () => {
+  const normalized = normalizeDrawDates(state.drawDates)
+  if (normalized.length > 0) {
+    state.drawDates = normalized
+    state.drawDate = normalized[0]!
+  } else {
+    const fallback = getTodayIso()
+    state.drawDates = [fallback]
+    state.drawDate = fallback
+  }
+  multiDateMode.value = state.drawDates.length > 1
+}
+
+const onPrimaryDateInputChange = (event: Event) => {
+  const value = (event.target as HTMLInputElement).value
+  if (!isValidIsoDate(value)) return
+  dateInputValue.value = value
+  if (!multiDateMode.value && state.drawDates.length <= 1) {
+    state.drawDates = [value]
+    state.drawDate = value
+  }
+}
+
+const addDrawDate = (candidate?: string) => {
+  const target = (candidate ?? dateInputValue.value).trim()
+  if (!isValidIsoDate(target)) return
+  if (!state.drawDates.includes(target)) {
+    state.drawDates = normalizeDrawDates([...state.drawDates, target])
+    state.drawDate = state.drawDates[0]!
+  }
+  multiDateMode.value = true
+}
+
+const enableMultiDateMode = () => {
+  multiDateMode.value = true
+  const nextOption = upcomingDrawOptions.value.find(d => !state.drawDates.includes(d))
+  if (nextOption) {
+    dateInputValue.value = nextOption
+  }
+}
+
+const removeDrawDate = (dateToRemove: string) => {
+  if (state.drawDates.length <= 1) return
+  state.drawDates = state.drawDates.filter(d => d !== dateToRemove)
+  syncPrimaryDrawDate()
+  dateInputValue.value = state.drawDate
+}
+
+const toggleUpcomingDrawDate = (dateIso: string) => {
+  if (state.drawDates.includes(dateIso)) {
+    if (state.drawDates.length === 1) return
+    removeDrawDate(dateIso)
+  } else {
+    addDrawDate(dateIso)
+  }
+}
+
+const applyFullWeekPreset = () => {
+  const anchor = state.drawDates[0] || getTodayIso()
+  const weekDates = getWeekDrawDatesForGame(state.game, anchor)
+  if (weekDates.length === 0) return
+  state.drawDates = weekDates
+  syncPrimaryDrawDate()
+  dateInputValue.value = state.drawDate
+}
+
+const collapseToSingleDrawDate = () => {
+  const first = state.drawDates[0] || getTodayIso()
+  state.drawDates = [first]
+  state.drawDate = first
+  dateInputValue.value = first
+  multiDateMode.value = false
+}
 
 watch(() => state.organization, (newOrg) => {
+  if (isApplyingAutoFill.value) return
   const available = getGamesByOrganization(newOrg)
   if (!available.some(g => g.id === state.game)) {
     const firstGame = available[0]
     if (firstGame) {
       state.game = firstGame.id
       state.gameName = firstGame.name
-      if (!isEditing.value) {
+      if (!isEditing.value && !state.ocrExtracted) {
         state.cost = firstGame.defaultCost
         costInput.value = firstGame.defaultCost.toFixed(2)
         state.title = firstGame.name
@@ -93,6 +195,7 @@ watch(() => state.game, (newGameId, oldGameId) => {
   const g = getGameById(newGameId)
   const prev = oldGameId ? getGameById(oldGameId) : null
   state.gameName = g.name
+  if (isApplyingAutoFill.value) return
   if (!isEditing.value && !state.ocrExtracted) {
     if (!state.title || (prev && state.title === prev.name)) {
       state.title = g.name
@@ -111,14 +214,18 @@ const applyNationalTicketUnitPrice = (unitPrice: number) => {
 }
 
 const resetForm = () => {
+  const today = getTodayIso()
   state.id = uuidv4()
   state.organization = 'onlae'
   const def = getGameById('bonoloto')
   state.game = 'bonoloto'
   state.gameName = def.name
   state.title = 'Bonoloto'
-  state.date = new Date().toISOString().slice(0, 10)
-  state.drawDate = new Date().toISOString().slice(0, 10)
+  state.date = today
+  state.drawDate = today
+  state.drawDates = [today]
+  dateInputValue.value = today
+  multiDateMode.value = false
   state.numbers = ''
   state.betsCount = 1
   state.barcode = undefined
@@ -136,17 +243,28 @@ const resetForm = () => {
   state.shared = false
   costInput.value = def.defaultCost.toFixed(2)
   prizeInput.value = '0.00'
+  ocrProgress.value = 0
+  lastOcrRawText.value = ''
+  showOcrRawText.value = false
+  lastCroppedBlob.value = null
 }
 
 watch(() => props.initialData, async (t) => {
   if (t) {
+    const today = getTodayIso()
+    const resolvedDates = getTicketDrawDates(t)
+    const initialDates = resolvedDates.length > 0 ? resolvedDates : [today]
+    isApplyingAutoFill.value = true
     state.id = t.id
     state.title = t.title
     state.organization = t.organization
     state.game = t.game
     state.gameName = t.gameName
-    state.date = t.date || new Date().toISOString().slice(0, 10)
-    state.drawDate = t.drawDate || t.date || new Date().toISOString().slice(0, 10)
+    state.date = t.date || today
+    state.drawDates = initialDates
+    state.drawDate = initialDates[0]!
+    dateInputValue.value = initialDates[0]!
+    multiDateMode.value = initialDates.length > 1
     state.numbers = t.numbers || ''
     state.betsCount = t.betsCount || 1
     state.barcode = t.barcode
@@ -164,6 +282,12 @@ watch(() => props.initialData, async (t) => {
     state.shared = Boolean(t.shared)
     costInput.value = t.cost ? t.cost.toFixed(2) : '0.00'
     prizeInput.value = t.prize ? t.prize.toFixed(2) : '0.00'
+    ocrProgress.value = 0
+    lastOcrRawText.value = ''
+    showOcrRawText.value = false
+    lastCroppedBlob.value = null
+    await nextTick()
+    isApplyingAutoFill.value = false
 
     if (!state.ticketPhoto && t.ticketPhotoId) {
       const attachment = await getLotteryAttachment(t.ticketPhotoId)
@@ -224,6 +348,7 @@ const applyScannedBarcode = (scanned: ScannedBarcode, showToast: boolean = true)
     })
   }
 
+  isApplyingAutoFill.value = true
   if (parsed.game || parsed.numbers) {
     state.ocrExtracted = true
     state.verified = false
@@ -232,13 +357,25 @@ const applyScannedBarcode = (scanned: ScannedBarcode, showToast: boolean = true)
   if (parsed.game) state.game = parsed.game
   if (parsed.gameName) state.gameName = parsed.gameName
   if (parsed.title) state.title = parsed.title
-  if (parsed.drawDate) state.drawDate = parsed.drawDate
+  if (parsed.drawDates && parsed.drawDates.length > 0) {
+    state.drawDates = [...parsed.drawDates]
+    syncPrimaryDrawDate()
+    dateInputValue.value = state.drawDate
+  } else if (parsed.drawDate) {
+    state.drawDates = [parsed.drawDate]
+    state.drawDate = parsed.drawDate
+    dateInputValue.value = parsed.drawDate
+    multiDateMode.value = false
+  }
   if (parsed.cost) {
     state.cost = parsed.cost
     costInput.value = parsed.cost.toFixed(2)
   }
   if (parsed.numbers) state.numbers = parsed.numbers
   if (parsed.betsCount) state.betsCount = parsed.betsCount
+  void nextTick(() => {
+    isApplyingAutoFill.value = false
+  })
 
   if (showToast) {
     toast.add({
@@ -258,57 +395,130 @@ const clearBarcode = () => {
   state.barcodeFormat = undefined
 }
 
-const runOcrAnalysis = async (imageDataUrl: string) => {
+const runOcrAnalysis = async (source: Blob | string) => {
   try {
     isRunningOcr.value = true
+    ocrProgress.value = 0
     const [ocrSettled, barcodeSettled] = await Promise.allSettled([
-      recognizeImages([imageDataUrl]),
-      detectBarcodesFromImage(imageDataUrl)
+      recognizeTicketImage(source, (progress) => {
+        ocrProgress.value = Math.round(progress * 100)
+      }),
+      detectBarcodesFromImage(source)
     ])
 
-    if (barcodeSettled.status === 'fulfilled' && barcodeSettled.value.length > 0 && !state.barcode) {
+    const barcodeFound = barcodeSettled.status === 'fulfilled' && barcodeSettled.value.length > 0
+    if (barcodeFound && !state.barcode) {
       applyScannedBarcode(barcodeSettled.value[0]!, false)
     }
 
     const ocrText = ocrSettled.status === 'fulfilled' ? ocrSettled.value : ''
+    lastOcrRawText.value = ocrText.trim()
+
     if (ocrText.trim()) {
       const parsed = parseLotteryTicketText(ocrText)
-      state.ocrExtracted = true
-      state.verified = false
-      if (parsed.organization) state.organization = parsed.organization
-      if (parsed.game) state.game = parsed.game
-      if (parsed.gameName) state.gameName = parsed.gameName
-      if (parsed.title) state.title = parsed.title
-      if (parsed.drawDate) state.drawDate = parsed.drawDate
-      if (parsed.cost) {
+      const detectedSummary: string[] = []
+
+      isApplyingAutoFill.value = true
+      const anyFieldDetected =
+        parsed.detectedGame
+        || parsed.detectedDrawDate
+        || parsed.detectedCost
+        || parsed.detectedNumbers
+        || parsed.detectedBetsCount
+
+      if (anyFieldDetected) {
+        state.ocrExtracted = true
+        state.verified = false
+      }
+
+      if (parsed.detectedGame) {
+        state.organization = parsed.organization
+        state.game = parsed.game
+        state.gameName = parsed.gameName
+        state.title = parsed.title
+        detectedSummary.push(parsed.gameName)
+      }
+      if (parsed.detectedDrawDate && parsed.drawDates.length > 0) {
+        state.drawDates = [...parsed.drawDates]
+        syncPrimaryDrawDate()
+        dateInputValue.value = state.drawDate
+        detectedSummary.push(
+          parsed.drawDates.length > 1
+            ? `${parsed.drawDates.length} sorteos`
+            : parsed.drawDates[0]!
+        )
+      }
+      if (parsed.detectedCost && parsed.cost !== undefined) {
         state.cost = parsed.cost
         costInput.value = parsed.cost.toFixed(2)
+        detectedSummary.push(`${parsed.cost.toFixed(2)} €`)
       }
-      if (parsed.numbers) state.numbers = parsed.numbers
-      if (parsed.betsCount) state.betsCount = parsed.betsCount
+      if (parsed.detectedNumbers && parsed.numbers) {
+        state.numbers = parsed.numbers
+        detectedSummary.push('números')
+      }
+      if (parsed.detectedBetsCount && parsed.betsCount) {
+        state.betsCount = parsed.betsCount
+      }
+      await nextTick()
+      isApplyingAutoFill.value = false
 
-      toast.add({
-        title: 'Boleto reconocido',
-        description: `Detectado: ${parsed.gameName} (${parsed.cost}€). Revisa los datos antes de confirmar.`,
-        color: 'info'
-      })
-    } else if (barcodeSettled.status === 'fulfilled' && barcodeSettled.value.length > 0) {
+      if (detectedSummary.length > 0) {
+        toast.add({
+          title: 'Boleto reconocido',
+          description: `Detectado: ${detectedSummary.join(' · ')}. Revisa los datos antes de confirmar.`,
+          color: 'info'
+        })
+      } else if (barcodeFound) {
+        toast.add({
+          title: 'Código detectado en la imagen',
+          description: parseLotteryBarcode(barcodeSettled.value[0]!.rawValue, barcodeSettled.value[0]!.format).summary,
+          color: 'success'
+        })
+      } else {
+        toast.add({
+          title: 'OCR sin datos claros',
+          description: 'No se reconocieron datos fiables del boleto. Puedes revisar el texto leído o completarlos manualmente.',
+          color: 'warning'
+        })
+      }
+    } else if (barcodeFound) {
       toast.add({
         title: 'Código detectado en la imagen',
         description: parseLotteryBarcode(barcodeSettled.value[0]!.rawValue, barcodeSettled.value[0]!.format).summary,
         color: 'success'
       })
+    } else if (ocrSettled.status === 'rejected') {
+      console.warn('OCR failed:', ocrSettled.reason)
+      toast.add({
+        title: 'No se pudo ejecutar el OCR',
+        description: 'Comprueba la conexión la primera vez para descargar el idioma español o introduce los datos manualmente.',
+        color: 'warning'
+      })
     }
   } catch (e) {
     console.warn('OCR error or unsupported:', e)
+    toast.add({
+      title: 'Error en OCR',
+      description: 'No se pudo analizar la imagen del boleto.',
+      color: 'warning'
+    })
   } finally {
     isRunningOcr.value = false
+    ocrProgress.value = 0
   }
+}
+
+const triggerRescanOcr = () => {
+  const source = lastCroppedBlob.value || state.ticketPhoto
+  if (!source) return
+  void runOcrAnalysis(source)
 }
 
 const onCropConfirm = async (blob: Blob, grayscale: boolean) => {
   try {
     isProcessingImage.value = true
+    lastCroppedBlob.value = blob
     const compressed = await compressImageToDataUrl(blob, `ticket-${Date.now()}.jpg`, { grayscale })
     state.ticketPhoto = compressed.dataUrl
     state.ticketPhotoName = compressed.name
@@ -320,8 +530,8 @@ const onCropConfirm = async (blob: Blob, grayscale: boolean) => {
       color: 'success'
     })
 
-    // Automatically trigger smart lottery OCR detection
-    void runOcrAnalysis(compressed.dataUrl)
+    // Run barcode + OCR analysis on the uncompressed cropped blob for sharp edges.
+    void runOcrAnalysis(blob)
   } catch (e) {
     console.error('Error compressing image:', e)
   } finally {
@@ -334,11 +544,26 @@ const removePhoto = () => {
   state.ticketPhotoId = undefined
   state.ticketPhotoName = undefined
   state.ticketPhotoType = undefined
+  lastCroppedBlob.value = null
+  lastOcrRawText.value = ''
+  showOcrRawText.value = false
 }
 
 const handleSave = async () => {
   const parsedCost = parseFloat(costInput.value.replace(',', '.')) || 0
   const parsedPrize = parseFloat(prizeInput.value.replace(',', '.')) || 0
+  const normalizedDates = normalizeDrawDates(state.drawDates, state.drawDate)
+  const finalDates = normalizedDates.length > 0 ? normalizedDates : [getTodayIso()]
+
+  const preservedDrawResults = (() => {
+    if (!props.initialData?.drawResults || finalDates.length <= 1) return undefined
+    const allowed = new Set(finalDates)
+    const next: NonNullable<LotteryTicket['drawResults']> = {}
+    for (const [key, value] of Object.entries(props.initialData.drawResults)) {
+      if (allowed.has(key)) next[key] = value
+    }
+    return Object.keys(next).length > 0 ? next : undefined
+  })()
 
   const ticketData: LotteryTicket = {
     id: state.id || uuidv4(),
@@ -347,7 +572,9 @@ const handleSave = async () => {
     game: state.game,
     gameName: state.gameName,
     date: state.date,
-    drawDate: state.drawDate,
+    drawDate: finalDates[0]!,
+    drawDates: finalDates.length > 1 ? finalDates : undefined,
+    drawResults: preservedDrawResults,
     numbers: state.numbers.trim() || undefined,
     betsCount: state.betsCount || 1,
     barcode: state.barcode?.trim() || undefined,
@@ -423,7 +650,14 @@ const handleSave = async () => {
               </div>
             </div>
 
-            <UButton icon="i-heroicons-x-mark" color="neutral" variant="ghost" size="sm" @click="isOpen = false" />
+            <UButton
+              icon="i-heroicons-x-mark"
+              color="neutral"
+              variant="ghost"
+              size="sm"
+              aria-label="Cerrar"
+              @click="isOpen = false"
+            />
           </div>
 
           <!-- Modal Scrollable Body -->
@@ -445,18 +679,20 @@ const handleSave = async () => {
                 <div class="relative size-20 rounded-xl overflow-hidden border border-gray-200 dark:border-gray-700 shadow-xs shrink-0">
                   <img :src="state.ticketPhoto" alt="Boleto" class="w-full h-full object-cover">
                 </div>
-                <div class="space-y-1.5">
+                <div class="space-y-1.5 min-w-0">
                   <div class="flex flex-wrap items-center gap-2">
                     <UButton
+                      type="button"
                       size="xs"
                       color="primary"
                       variant="subtle"
                       icon="i-heroicons-sparkles"
-                      label="Re-escanear con OCR"
+                      :label="isRunningOcr ? `Analizando… ${ocrProgress}%` : 'Re-escanear con OCR'"
                       :loading="isRunningOcr"
-                      @click="runOcrAnalysis(state.ticketPhoto!)"
+                      @click="triggerRescanOcr"
                     />
                     <UButton
+                      type="button"
                       size="xs"
                       color="primary"
                       variant="outline"
@@ -465,6 +701,7 @@ const handleSave = async () => {
                       @click="isBarcodeScannerOpen = true"
                     />
                     <UButton
+                      type="button"
                       size="xs"
                       color="error"
                       variant="ghost"
@@ -512,6 +749,25 @@ const handleSave = async () => {
                 </button>
               </div>
 
+              <!-- Collapsible raw OCR text preview -->
+              <div v-if="lastOcrRawText" class="pt-1">
+                <button
+                  type="button"
+                  :aria-expanded="showOcrRawText"
+                  aria-controls="ticket-ocr-raw-text"
+                  class="text-[11px] font-bold text-brand-700 dark:text-brand-300 hover:underline flex items-center gap-1 cursor-pointer"
+                  @click="showOcrRawText = !showOcrRawText"
+                >
+                  <UIcon :name="showOcrRawText ? 'i-heroicons-chevron-up' : 'i-heroicons-chevron-down'" class="size-3.5" />
+                  <span>{{ showOcrRawText ? 'Ocultar texto leído por OCR' : 'Ver texto leído por OCR' }}</span>
+                </button>
+                <pre
+                  v-if="showOcrRawText"
+                  id="ticket-ocr-raw-text"
+                  class="mt-1.5 max-h-36 overflow-auto rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 p-2.5 text-[11px] font-mono text-gray-700 dark:text-gray-300 whitespace-pre-wrap"
+                >{{ lastOcrRawText }}</pre>
+              </div>
+
               <!-- Detected Barcode / QR Badge -->
               <div
                 v-if="state.barcode"
@@ -533,6 +789,7 @@ const handleSave = async () => {
                   variant="ghost"
                   icon="i-heroicons-x-mark"
                   title="Quitar código"
+                  aria-label="Quitar código"
                   @click="clearBarcode"
                 />
               </div>
@@ -588,14 +845,15 @@ const handleSave = async () => {
               </div>
             </div>
 
-            <!-- 3. GAME SELECTOR & DRAW DATE -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <!-- 3. GAME SELECTOR & DRAW DATES -->
+            <div class="space-y-4">
               <!-- Game Selection -->
               <div class="space-y-1.5">
-                <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wide">
+                <label for="ticket-game-select" class="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wide">
                   Tipo de Juego
                 </label>
                 <select
+                  id="ticket-game-select"
                   v-model="state.game"
                   class="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-sm font-semibold text-gray-900 dark:text-white focus:ring-2 focus:ring-brand-500 outline-none"
                 >
@@ -605,17 +863,110 @@ const handleSave = async () => {
                 </select>
               </div>
 
-              <!-- Draw Date (Fecha del Sorteo) -->
-              <div class="space-y-1.5">
-                <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wide">
-                  Fecha del Sorteo
-                </label>
-                <input
-                  v-model="state.drawDate"
-                  type="date"
-                  class="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-sm font-semibold text-gray-900 dark:text-white focus:ring-2 focus:ring-brand-500 outline-none"
-                />
-              </div>
+              <!-- Draw Dates (Single or Multi-date) -->
+              <fieldset class="space-y-2.5 p-3.5 rounded-2xl bg-gray-50/80 dark:bg-gray-800/40 border border-gray-200 dark:border-gray-800">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <legend class="text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wide">
+                    {{ state.drawDates.length > 1 ? `Fechas del Sorteo (${state.drawDates.length})` : 'Fecha del Sorteo' }}
+                  </legend>
+
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <button
+                      v-if="supportsMultiDraw"
+                      type="button"
+                      class="px-2 py-1 rounded-lg text-[11px] font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-200 border border-indigo-200 dark:border-indigo-800 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition-colors cursor-pointer"
+                      @click="applyFullWeekPreset"
+                    >
+                      Semana completa
+                    </button>
+                    <button
+                      v-if="state.drawDates.length > 1"
+                      type="button"
+                      class="px-2 py-1 rounded-lg text-[11px] font-bold bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors cursor-pointer"
+                      @click="collapseToSingleDrawDate"
+                    >
+                      Solo 1 sorteo
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Date input + Add date action -->
+                <div class="flex items-center gap-2">
+                  <label for="ticket-draw-date-input" class="sr-only">Seleccionar fecha de sorteo</label>
+                  <input
+                    id="ticket-draw-date-input"
+                    :value="dateInputValue"
+                    type="date"
+                    class="flex-1 min-w-0 px-3 py-2.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-sm font-semibold text-gray-900 dark:text-white focus:ring-2 focus:ring-brand-500 outline-none"
+                    @input="onPrimaryDateInputChange"
+                    @change="onPrimaryDateInputChange"
+                  >
+                  <UButton
+                    v-if="!multiDateMode && state.drawDates.length === 1"
+                    type="button"
+                    size="sm"
+                    color="primary"
+                    variant="subtle"
+                    icon="i-heroicons-plus"
+                    label="Añadir fecha"
+                    class="shrink-0"
+                    @click="enableMultiDateMode"
+                  />
+                  <UButton
+                    v-else
+                    type="button"
+                    size="sm"
+                    color="primary"
+                    variant="subtle"
+                    icon="i-heroicons-plus"
+                    label="Añadir"
+                    class="shrink-0"
+                    @click="addDrawDate()"
+                  />
+                </div>
+
+                <!-- Quick upcoming draw day chips for multi-draw games -->
+                <div v-if="supportsMultiDraw && upcomingDrawOptions.length > 0" class="space-y-1">
+                  <span class="block text-[11px] font-medium text-gray-500 dark:text-gray-400">
+                    Próximos sorteos de {{ currentGameDef.shortName }} (pulsa para marcar o desmarcar):
+                  </span>
+                  <div class="flex flex-wrap gap-1.5">
+                    <button
+                      v-for="optionDate in upcomingDrawOptions"
+                      :key="`opt-${optionDate}`"
+                      type="button"
+                      :aria-pressed="state.drawDates.includes(optionDate)"
+                      class="px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer"
+                      :class="state.drawDates.includes(optionDate)
+                        ? 'bg-brand-600 text-white border-brand-600 shadow-xs'
+                        : 'bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800'"
+                      @click="toggleUpcomingDrawDate(optionDate)"
+                    >
+                      {{ formatShortDrawDate(optionDate) }}
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Selected draw dates chips (shown when multiple dates selected) -->
+                <div v-if="state.drawDates.length > 1" class="flex flex-wrap gap-1.5 pt-1">
+                  <span
+                    v-for="selectedDate in state.drawDates"
+                    :key="`sel-${selectedDate}`"
+                    class="inline-flex items-center gap-1.5 pl-2.5 pr-1 py-1 rounded-full bg-indigo-100 dark:bg-indigo-950/70 text-indigo-900 dark:text-indigo-200 text-xs font-bold"
+                  >
+                    <span>{{ formatShortDrawDate(selectedDate, true) }}</span>
+                    <button
+                      type="button"
+                      :disabled="state.drawDates.length <= 1"
+                      :aria-label="`Quitar fecha ${selectedDate}`"
+                      class="size-5 rounded-full inline-flex items-center justify-center hover:bg-indigo-200/80 dark:hover:bg-indigo-900 disabled:opacity-40 cursor-pointer"
+                      @click="removeDrawDate(selectedDate)"
+                    >
+                      <UIcon name="i-heroicons-x-mark" class="size-3.5" />
+                    </button>
+                  </span>
+                </div>
+              </fieldset>
             </div>
 
             <!-- 4. TITLE / DESCRIPTION -->

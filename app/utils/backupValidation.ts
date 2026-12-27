@@ -1,9 +1,10 @@
-import type { LotteryTicket } from '~/stores/lottery'
+import type { LotteryTicket, TicketDrawVerificationRecord } from '~/stores/lottery'
 import { normalizeGoogleDriveSyncSettings, type SettingsState } from '~/stores/settings'
 import { extractGoogleDriveFileId, isValidGoogleClientId } from '~/utils/googleDriveSync'
 import { isValidGoogleApiKey } from '~/utils/googlePicker'
 import type { LotteryOrganization, LotteryStatus } from '~/utils/lotteryGames'
 import { sanitizeRasterImageDataUrl } from '~/utils/safeDataUrl'
+import { isValidIsoDate, normalizeDrawDates } from '~/utils/ticketDates'
 
 const VALID_ORGANIZATIONS = new Set<LotteryOrganization>(['onlae', 'once', 'otros'])
 const VALID_STATUSES = new Set<LotteryStatus>(['pending', 'won', 'lost', 'refund'])
@@ -144,8 +145,52 @@ export const sanitizeImportedTicket = (raw: unknown): LotteryTicket | null => {
     updatedAt
   }
 
-  const drawDate = readValidDateString(getOwn(raw, 'drawDate'))
-  if (drawDate !== undefined) ticket.drawDate = drawDate
+  const rawDrawDate = readValidDateString(getOwn(raw, 'drawDate'))
+  const rawDrawDates = getOwn(raw, 'drawDates')
+  const validDrawDatesArray = Array.isArray(rawDrawDates)
+    ? rawDrawDates
+        .map(entry => readValidDateString(entry))
+        .filter((entry): entry is string => Boolean(entry))
+    : undefined
+
+  const normalizedDrawDates = normalizeDrawDates(validDrawDatesArray, rawDrawDate)
+  if (rawDrawDate !== undefined) {
+    ticket.drawDate = normalizedDrawDates.length > 1 ? normalizedDrawDates[0]! : rawDrawDate
+  } else if (normalizedDrawDates.length > 0) {
+    ticket.drawDate = normalizedDrawDates[0]!
+  }
+  if (normalizedDrawDates.length > 1) {
+    ticket.drawDates = normalizedDrawDates
+  }
+
+  const rawDrawResults = getOwn(raw, 'drawResults')
+  if (isPlainObject(rawDrawResults)) {
+    const cleanResults: Record<string, TicketDrawVerificationRecord> = {}
+    for (const key of Object.keys(rawDrawResults)) {
+      if (DANGEROUS_KEYS.has(key) || !isValidIsoDate(key)) continue
+      const entry = rawDrawResults[key]
+      if (!isPlainObject(entry)) continue
+      const entryStatus = getOwn(entry, 'status')
+      if (
+        typeof entryStatus !== 'string'
+        || entryStatus === 'pending'
+        || !VALID_STATUSES.has(entryStatus as LotteryStatus)
+      ) {
+        continue
+      }
+      const entryPrize = readNonNegativeNumber(getOwn(entry, 'prize'), -1)
+      if (entryPrize < 0) continue
+      const checkedAt = readValidDateString(getOwn(entry, 'checkedAt')) ?? now
+      cleanResults[key] = {
+        status: entryStatus as Exclude<LotteryStatus, 'pending'>,
+        prize: Math.round(entryPrize * 100) / 100,
+        checkedAt
+      }
+    }
+    if (Object.keys(cleanResults).length > 0) {
+      ticket.drawResults = cleanResults
+    }
+  }
 
   const numbers = readNonEmptyString(getOwn(raw, 'numbers'))
   if (numbers !== undefined) ticket.numbers = numbers

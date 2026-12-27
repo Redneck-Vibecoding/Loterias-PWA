@@ -144,8 +144,8 @@ const handleDeleteDraw = async (id: string) => {
   }
 }
 
-const handleConfirmProposal = async (ticketId: string, manualPrize?: number) => {
-  const res = await confirmProposal(ticketId, { manualPrize })
+const handleConfirmProposal = async (ticketId: string, manualPrize?: number, drawDate?: string) => {
+  const res = await confirmProposal(ticketId, { manualPrize, drawDate })
   if (!res.ok) {
     toast.add({
       title: 'No se pudo confirmar',

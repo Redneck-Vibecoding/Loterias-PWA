@@ -231,6 +231,35 @@ describe('getPrizeClaimInfo', () => {
     expect(getPrizeClaimInfo(makeTicket({ status: 'lost' }), '2026-10-10')).toBeNull()
     expect(getPrizeClaimInfo(makeTicket({ status: 'won', game: 'cuponazo', gameName: 'Cuponazo' }), '2026-10-10')).toBeNull()
   })
+
+  it('expands multi-date tickets into per-draw checkables and computes claim deadline from the LAST draw date', () => {
+    const multiTicket = makeTicket({
+      id: 't-multi-1',
+      game: 'euromillones',
+      gameName: 'Euromillones',
+      drawDate: '2026-12-29',
+      drawDates: ['2026-12-29', '2027-01-01'],
+      numbers: '08 19 24 33 46 + 02 08',
+      drawResults: {
+        '2026-12-29': { status: 'won', prize: 15, checkedAt: '2026-12-30T10:00:00.000Z' }
+      },
+      verified: true
+    })
+
+    const expanded = adaptTicketsToCheckable([multiTicket])
+    expect(expanded).toHaveLength(2)
+    expect(expanded[0]?.id).toBe('t-multi-1::2026-12-29')
+    expect(expanded[0]?.ticketId).toBe('t-multi-1')
+    expect(expanded[0]?.estadoActual).toBe('premiado')
+    expect(expanded[1]?.id).toBe('t-multi-1::2027-01-01')
+    expect(expanded[1]?.ticketId).toBe('t-multi-1')
+    expect(expanded[1]?.estadoActual).toBe('pendiente')
+
+    const finalizedWin = { ...multiTicket, status: 'won' as const, prize: 15 }
+    const claim = getPrizeClaimInfo(finalizedWin, '2027-02-01')
+    // 3 months from day after LAST draw (2027-01-01 -> 2027-01-02 + 3m = 2027-04-02)
+    expect(claim?.deadlineDate).toBe('2027-04-02')
+  })
 })
 
 describe('SELAE rules verification assumptions (documented without altering core engine)', () => {

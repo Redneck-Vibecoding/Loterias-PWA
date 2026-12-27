@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { recognizeImages, recognizeText } from '~/utils/ocr'
+import { preprocessImageForOcr, recognizeImages, recognizeText, recognizeTicketImage } from '~/utils/ocr'
 
 const workerMock = vi.hoisted(() => ({
+  setParameters: vi.fn<(params: Record<string, string>) => Promise<void>>(),
   recognize: vi.fn<(image: string | Blob) => Promise<{ data: { text: string } }>>(),
   terminate: vi.fn<() => Promise<void>>()
 }))
@@ -14,10 +15,12 @@ vi.mock('tesseract.js', () => ({
 
 describe('ocr helpers', () => {
   beforeEach(() => {
+    workerMock.setParameters.mockReset()
     workerMock.recognize.mockReset()
     workerMock.terminate.mockReset()
     createWorkerMock.mockReset()
 
+    workerMock.setParameters.mockResolvedValue(undefined)
     workerMock.terminate.mockResolvedValue(undefined)
     createWorkerMock.mockResolvedValue(workerMock)
   })
@@ -28,10 +31,10 @@ describe('ocr helpers', () => {
     expect(createWorkerMock).not.toHaveBeenCalled()
   })
 
-  it('reuses one spa+eng worker across images, scales progress, and terminates afterwards', async () => {
+  it('reuses one spa worker with preserve_interword_spaces across images, scales progress, and terminates afterwards', async () => {
     const progressEvents: number[] = []
     createWorkerMock.mockImplementation(async (langs, oem, opts) => {
-      expect(langs).toBe('spa+eng')
+      expect(langs).toBe('spa')
       expect(oem).toBe(1)
       workerMock.recognize
         .mockImplementationOnce(async () => {
@@ -56,7 +59,17 @@ describe('ocr helpers', () => {
     expect(combined).toBe('Page 1 text\nPage 2 text')
     expect(progressEvents).toEqual([0.25, 0.5, 0.75, 1])
     expect(createWorkerMock).toHaveBeenCalledTimes(1)
+    expect(workerMock.setParameters).toHaveBeenCalledWith({ preserve_interword_spaces: '1' })
     expect(workerMock.recognize).toHaveBeenCalledTimes(2)
+    expect(workerMock.terminate).toHaveBeenCalledTimes(1)
+  })
+
+  it('falls back to original source when canvas preprocessing is unavailable and runs recognizeTicketImage', async () => {
+    const raw = 'data:image/png;base64,AAA'
+    expect(await preprocessImageForOcr(raw)).toBe(raw)
+
+    workerMock.recognize.mockResolvedValueOnce({ data: { text: 'EUROMILLONES' } })
+    expect(await recognizeTicketImage(raw)).toBe('EUROMILLONES')
     expect(workerMock.terminate).toHaveBeenCalledTimes(1)
   })
 

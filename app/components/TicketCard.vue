@@ -9,6 +9,7 @@ import {
   getGameById
 } from '~/utils/lotteryGames'
 import { getLotteryAttachment } from '~/utils/lotteryAttachments'
+import { formatShortDrawDate, getTicketDrawDates } from '~/utils/ticketDates'
 
 const props = defineProps<{
   ticket: LotteryTicket
@@ -25,6 +26,12 @@ const gameDef = computed(() => getGameById(props.ticket.game))
 const orgDef = computed(() => LOTTERY_ORGANIZATIONS[props.ticket.organization] || LOTTERY_ORGANIZATIONS.otros)
 const statusDef = computed(() => LOTTERY_STATUSES[props.ticket.status] || LOTTERY_STATUSES.pending)
 const claimInfo = computed(() => getPrizeClaimInfo(props.ticket))
+const drawDates = computed(() => getTicketDrawDates(props.ticket))
+const visibleDrawDates = computed(() => drawDates.value.slice(0, 4))
+const extraDrawDatesCount = computed(() => Math.max(0, drawDates.value.length - 4))
+const checkedDrawsCount = computed(() =>
+  drawDates.value.filter(date => Boolean(props.ticket.drawResults?.[date])).length
+)
 
 const netResult = computed(() => {
   if (props.ticket.status === 'pending') return 0
@@ -115,9 +122,39 @@ const handleViewPhoto = () => {
             {{ ticket.title }}
           </h3>
 
-          <div class="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400 mt-1">
-            <UIcon name="i-heroicons-calendar" class="size-3.5" />
-            <span>Sorteo: {{ ticket.drawDate || ticket.date }}</span>
+          <div class="flex flex-wrap items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400 mt-1">
+            <UIcon name="i-heroicons-calendar" class="size-3.5 shrink-0" />
+            <template v-if="drawDates.length <= 1">
+              <span>Sorteo: {{ drawDates[0] || ticket.date }}</span>
+            </template>
+            <template v-else>
+              <span class="font-semibold text-gray-700 dark:text-gray-300">
+                Sorteos ({{ drawDates.length }}):
+              </span>
+              <span
+                v-for="drawDay in visibleDrawDates"
+                :key="drawDay"
+                class="px-1.5 py-0.5 rounded-md text-[10px] font-bold"
+                :class="ticket.drawResults?.[drawDay]
+                  ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200'
+                  : 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300'"
+                :title="drawDay"
+              >
+                {{ formatShortDrawDate(drawDay) }}
+              </span>
+              <span
+                v-if="extraDrawDatesCount > 0"
+                class="px-1.5 py-0.5 rounded-md bg-gray-100 dark:bg-gray-800 text-[10px] font-bold text-gray-600 dark:text-gray-300"
+              >
+                +{{ extraDrawDatesCount }}
+              </span>
+              <span
+                v-if="checkedDrawsCount > 0 && ticket.status === 'pending'"
+                class="px-1.5 py-0.5 rounded-full bg-blue-100 dark:bg-blue-950/60 text-[10px] font-bold text-blue-700 dark:text-blue-200"
+              >
+                {{ checkedDrawsCount }}/{{ drawDates.length }} comprobados
+              </span>
+            </template>
             <span v-if="ticket.betsCount && ticket.betsCount > 1" class="text-gray-400">
               ({{ ticket.betsCount }} apuestas)
             </span>

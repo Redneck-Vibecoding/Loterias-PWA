@@ -4,6 +4,7 @@ import type { EnrichedProposal, PendingWithoutResult } from '~/composables/useTi
 import type { LotteryTicket } from '~/stores/lottery'
 import type { JuegoComprobable, ResultadoApuesta } from '~/types/sorteo'
 import { REGLAS } from '~/utils/comprobacion/reglas'
+import { getTicketDrawDates } from '~/utils/ticketDates'
 
 defineProps<{
   proposals: EnrichedProposal[]
@@ -12,12 +13,20 @@ defineProps<{
 }>()
 
 const emit = defineEmits<{
-  (e: 'confirm', ticketId: string, manualPrize?: number): void
+  (e: 'confirm', ticketId: string, manualPrize?: number, drawDate?: string): void
   (e: 'editTicket', ticket: LotteryTicket): void
   (e: 'loadDraw', game: JuegoComprobable, date: string): void
 }>()
 
 const manualPrizeInputs = ref<Record<string, string>>({})
+
+const getMultiDrawLabel = (proposal: EnrichedProposal): string | null => {
+  const dates = getTicketDrawDates(proposal.ticket)
+  if (dates.length <= 1) return null
+  const idx = dates.indexOf(proposal.draw.fecha)
+  if (idx === -1) return `${dates.length} sorteos`
+  return `Sorteo ${idx + 1}/${dates.length}`
+}
 
 const STATUS_META: Record<string, { label: string, color: 'success' | 'info' | 'neutral' | 'warning' | 'primary' }> = {
   premiado: { label: 'Premiado', color: 'success' },
@@ -70,14 +79,23 @@ const formatBetResult = (game: JuegoComprobable, res: ResultadoApuesta): string 
 }
 
 const handleConfirmClick = (proposal: EnrichedProposal) => {
-  const { result, ticket } = proposal
+  const { result, ticket, checkable, draw } = proposal
+  const isMultiDraw = getTicketDrawDates(ticket).length > 1
   if (result.importePendiente) {
-    const raw = (manualPrizeInputs.value[ticket.id] ?? '').trim().replace(',', '.')
+    const raw = (manualPrizeInputs.value[checkable.id] ?? '').trim().replace(',', '.')
     const parsed = raw ? Number(raw) : Number.NaN
-    emit('confirm', ticket.id, parsed)
+    if (isMultiDraw) {
+      emit('confirm', ticket.id, parsed, draw.fecha)
+    } else {
+      emit('confirm', ticket.id, parsed)
+    }
     return
   }
-  emit('confirm', ticket.id)
+  if (isMultiDraw) {
+    emit('confirm', ticket.id, undefined, draw.fecha)
+  } else {
+    emit('confirm', ticket.id)
+  }
 }
 </script>
 
@@ -121,7 +139,7 @@ const handleConfirmClick = (proposal: EnrichedProposal) => {
       <div v-else class="space-y-4">
         <div
           v-for="item in proposals"
-          :key="item.ticket.id"
+          :key="item.checkable.id"
           class="rounded-3xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-4 sm:p-5 shadow-xs space-y-4"
           :class="{
             'ring-1 ring-emerald-500/30': item.result.estado === 'premiado',
@@ -131,12 +149,18 @@ const handleConfirmClick = (proposal: EnrichedProposal) => {
           <!-- Header -->
           <div class="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <div class="flex items-center gap-2">
+              <div class="flex flex-wrap items-center gap-2">
                 <span class="px-2 py-0.5 rounded-md text-[11px] font-bold uppercase bg-blue-100 text-blue-800 dark:bg-blue-900/60 dark:text-blue-200">
                   {{ item.ticket.gameName }}
                 </span>
                 <span class="text-xs text-gray-500 dark:text-gray-400">
                   Sorteo: {{ item.draw.fecha }}
+                </span>
+                <span
+                  v-if="getMultiDrawLabel(item)"
+                  class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-200"
+                >
+                  {{ getMultiDrawLabel(item) }}
                 </span>
               </div>
               <h3 class="text-base font-bold text-gray-900 dark:text-white mt-1">
@@ -322,7 +346,7 @@ const handleConfirmClick = (proposal: EnrichedProposal) => {
             </label>
             <div class="relative max-w-xs">
               <input
-                v-model="manualPrizeInputs[item.ticket.id]"
+                v-model="manualPrizeInputs[item.checkable.id]"
                 type="text"
                 inputmode="decimal"
                 placeholder="0.00"
@@ -369,7 +393,7 @@ const handleConfirmClick = (proposal: EnrichedProposal) => {
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
         <div
           v-for="missing in withoutResult"
-          :key="missing.ticket.id"
+          :key="missing.checkable.id"
           class="p-3.5 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 flex items-center justify-between gap-3"
         >
           <div class="min-w-0">

@@ -265,6 +265,68 @@ describe('Comprobación components', () => {
       await loadDrawBtn.trigger('click')
       expect(wrapper.emitted('loadDraw')?.[0]).toEqual(['bonoloto', '2026-11-19'])
     })
+
+    it('renders multi-draw position badge and emits drawDate on confirm', async () => {
+      const multiTicket = makeTicket({
+        id: 't-multi-euro',
+        game: 'euromillones',
+        gameName: 'Euromillones',
+        title: 'Euromillones Semanal',
+        drawDate: '2026-12-29',
+        drawDates: ['2026-12-29', '2027-01-01'],
+        verified: true,
+        ocrExtracted: false
+      })
+      const draw2: Sorteo = {
+        id: 'euromillones:2027-01-01',
+        juego: 'euromillones',
+        fecha: '2027-01-01',
+        numeros: [5, 12, 18, 27, 34],
+        estrellas: [2, 8],
+        premios: [{ categoria: '12', importe: 6.2 }],
+        origen: 'manual',
+        actualizadoEn: '2027-01-01T21:00:00.000Z'
+      }
+
+      const wrapper = mount(ProposalsPanel, {
+        props: {
+          proposals: [
+            {
+              ticket: multiTicket,
+              draw: draw2,
+              checkable: {
+                id: 't-multi-euro::2027-01-01',
+                ticketId: 't-multi-euro',
+                juego: 'euromillones',
+                fechaSorteo: '2027-01-01',
+                apuestas: [{ numeros: [5, 12, 18, 27, 34], estrellas: [2, 8] }],
+                verificado: true
+              },
+              result: {
+                boletoId: 't-multi-euro::2027-01-01',
+                sorteoId: draw2.id,
+                estado: 'premiado',
+                premioTotal: 6.2,
+                importePendiente: false,
+                reintegro: false,
+                apuestas: [{ indice: 0, aciertos: 2, complementario: false, estrellas: 1, categoria: '12', importe: 6.2 }],
+                errores: [],
+                avisos: [],
+                requiereConfirmacion: false
+              }
+            }
+          ],
+          withoutResult: [],
+          futureCount: 0
+        },
+        global: { stubs: nuxtUiStubs, mocks: defaultComponentMocks }
+      })
+
+      expect(wrapper.text()).toContain('Sorteo 2/2')
+      const applyBtn = wrapper.findAll('button').find(b => b.text().includes('Aplicar resultado'))!
+      await applyBtn.trigger('click')
+      expect(wrapper.emitted('confirm')?.[0]).toEqual(['t-multi-euro', undefined, '2027-01-01'])
+    })
   })
 
   describe('DrawResultForm.vue', () => {

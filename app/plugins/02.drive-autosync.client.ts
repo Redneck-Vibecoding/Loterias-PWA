@@ -27,6 +27,8 @@ export default defineNuxtPlugin((nuxtApp) => {
         game: ticket.game,
         date: ticket.date,
         drawDate: ticket.drawDate,
+        drawDates: ticket.drawDates,
+        drawResults: ticket.drawResults,
         numbers: ticket.numbers,
         betsCount: ticket.betsCount,
         barcode: ticket.barcode,

@@ -26,6 +26,7 @@ import {
 import { evaluarPendientes } from '~/utils/comprobacion/lote'
 import { esJuegoComprobable, REGLAS } from '~/utils/comprobacion/reglas'
 import { validarSorteo } from '~/utils/comprobacion/validar'
+import { getTicketDrawDates } from '~/utils/ticketDates'
 
 export const DEFAULT_AUTO_SYNC_INTERVAL_MS = 30 * 60 * 1000
 
@@ -289,8 +290,8 @@ export function useTicketVerification(options: VerificationOptions = {}) {
   const proposals = computed<EnrichedProposal[]>(() => {
     const list: EnrichedProposal[] = []
     for (const res of evaluation.value.propuestas) {
-      const ticket = ticketsById.value.get(res.boletoId)
       const checkable = checkableById.value.get(res.boletoId)
+      const ticket = checkable ? ticketsById.value.get(checkable.ticketId ?? checkable.id) : undefined
       const draw = res.sorteoId ? drawsById.value.get(res.sorteoId) : undefined
       if (ticket && checkable && draw) {
         list.push({ result: res, ticket, checkable, draw })
@@ -302,7 +303,7 @@ export function useTicketVerification(options: VerificationOptions = {}) {
   const withoutResult = computed<PendingWithoutResult[]>(() => {
     const list: PendingWithoutResult[] = []
     for (const checkable of evaluation.value.sinResultado) {
-      const ticket = ticketsById.value.get(checkable.id)
+      const ticket = ticketsById.value.get(checkable.ticketId ?? checkable.id)
       if (ticket) {
         list.push({ checkable, ticket })
       }
@@ -474,14 +475,16 @@ export function useTicketVerification(options: VerificationOptions = {}) {
    */
   async function confirmProposal(
     ticketId: string,
-    confirmOptions?: { manualPrize?: number }
+    confirmOptions?: { manualPrize?: number, drawDate?: string }
   ): Promise<{ ok: boolean, error?: string }> {
-    const match = proposals.value.find(p => p.ticket.id === ticketId)
+    const match = proposals.value.find(
+      p => p.ticket.id === ticketId && (!confirmOptions?.drawDate || p.draw.fecha === confirmOptions.drawDate)
+    )
     if (!match) {
       return { ok: false, error: 'No se encontró la propuesta para este boleto.' }
     }
 
-    const { result } = match
+    const { result, ticket, draw } = match
     if (result.estado === 'revisar') {
       return {
         ok: false,
@@ -502,8 +505,10 @@ export function useTicketVerification(options: VerificationOptions = {}) {
     }
 
     const mappedStatus = mapVerificationStateToTicketStatus(result.estado)
+    const isMultiDraw = getTicketDrawDates(ticket).length > 1
     await lotteryStore.applyVerificationResult(ticketId, mappedStatus, finalPrize, {
-      markVerified: true
+      markVerified: true,
+      ...(isMultiDraw ? { drawDate: draw.fecha } : {})
     })
 
     return { ok: true }

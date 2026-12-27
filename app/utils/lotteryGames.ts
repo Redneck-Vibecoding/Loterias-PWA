@@ -23,6 +23,10 @@ export interface LotteryGameDefinition {
   defaultCost: number
   hasCombinations?: boolean
   hasNumbersSeries?: boolean
+  /** Draw weekdays using JS Date convention (0 = Sunday .. 6 = Saturday). */
+  drawWeekdays?: number[]
+  /** Whether a single ticket can cover multiple draw dates. */
+  supportsMultiDraw?: boolean
   description?: string
 }
 
@@ -74,6 +78,8 @@ export const LOTTERY_GAMES: LotteryGameDefinition[] = [
     hexColor: '#0284c7',
     defaultCost: 1.00,
     hasCombinations: true,
+    drawWeekdays: [1, 2, 3, 4, 5, 6, 0],
+    supportsMultiDraw: true,
     description: 'Sorteo diario (de lunes a domingo)'
   },
   {
@@ -86,7 +92,9 @@ export const LOTTERY_GAMES: LotteryGameDefinition[] = [
     hexColor: '#2563eb',
     defaultCost: 1.00,
     hasCombinations: true,
-    description: 'Jueves y sábados (+ Joker opcional 1€)'
+    drawWeekdays: [1, 4, 6],
+    supportsMultiDraw: true,
+    description: 'Lunes, jueves y sábados (+ Joker opcional 1€)'
   },
   {
     id: 'euromillones',
@@ -98,6 +106,8 @@ export const LOTTERY_GAMES: LotteryGameDefinition[] = [
     hexColor: '#1d4ed8',
     defaultCost: 2.50,
     hasCombinations: true,
+    drawWeekdays: [2, 5],
+    supportsMultiDraw: true,
     description: 'Martes y viernes (incluye El Millón)'
   },
   {
@@ -110,6 +120,8 @@ export const LOTTERY_GAMES: LotteryGameDefinition[] = [
     hexColor: '#0369a1',
     defaultCost: 6.00,
     hasNumbersSeries: true,
+    drawWeekdays: [4, 6],
+    supportsMultiDraw: false,
     description: 'Décimos de jueves (3€), sábados (6€ o 12€) y sorteos especiales'
   },
   {
@@ -134,6 +146,8 @@ export const LOTTERY_GAMES: LotteryGameDefinition[] = [
     hexColor: '#0891b2',
     defaultCost: 1.50,
     hasCombinations: true,
+    drawWeekdays: [0],
+    supportsMultiDraw: true,
     description: 'Sorteos los domingos'
   },
   {
@@ -146,6 +160,8 @@ export const LOTTERY_GAMES: LotteryGameDefinition[] = [
     hexColor: '#4f46e5',
     defaultCost: 2.50,
     hasCombinations: true,
+    drawWeekdays: [1, 4],
+    supportsMultiDraw: true,
     description: 'Lunes y jueves (premio de hasta 20.000€/mes durante 30 años)'
   },
   {
@@ -193,6 +209,8 @@ export const LOTTERY_GAMES: LotteryGameDefinition[] = [
     hexColor: '#10b981',
     defaultCost: 2.00,
     hasNumbersSeries: true,
+    drawWeekdays: [1, 2, 3, 4],
+    supportsMultiDraw: true,
     description: 'De lunes a jueves (55 premios de 35.000€ y paga de 3.000€/mes)'
   },
   {
@@ -217,6 +235,8 @@ export const LOTTERY_GAMES: LotteryGameDefinition[] = [
     hexColor: '#16a34a',
     defaultCost: 2.00,
     hasNumbersSeries: true,
+    drawWeekdays: [6, 0],
+    supportsMultiDraw: true,
     description: 'Sábados y domingos (5.000€ al mes durante 20 años + 300.000€ al contado)'
   },
   {
@@ -229,6 +249,8 @@ export const LOTTERY_GAMES: LotteryGameDefinition[] = [
     hexColor: '#0d9488',
     defaultCost: 2.00,
     hasCombinations: true,
+    drawWeekdays: [2, 5],
+    supportsMultiDraw: true,
     description: 'Martes y viernes (botes de hasta 120.000.000€)'
   },
   {

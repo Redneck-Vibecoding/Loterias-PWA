@@ -1,10 +1,20 @@
 <script setup lang="ts">
 import type { LotteryTicket } from '~/stores/lottery'
 import type { LotteryStatus } from '~/utils/lotteryGames'
+import { formatShortDrawDate, getTicketDrawDates } from '~/utils/ticketDates'
 
 const props = defineProps<{
   ticket: LotteryTicket | null
 }>()
+
+const drawDates = computed(() => (props.ticket ? getTicketDrawDates(props.ticket) : []))
+const recordedDrawResults = computed(() => {
+  const results = props.ticket?.drawResults
+  if (!results) return []
+  return drawDates.value
+    .filter(date => Boolean(results[date]))
+    .map(date => ({ date, ...results[date]! }))
+})
 
 const emit = defineEmits<{
   (e: 'update', payload: { ticketId: string, status: LotteryStatus, prize: number }): void
@@ -71,8 +81,35 @@ const handleSave = () => {
             color="neutral"
             variant="ghost"
             size="sm"
+            aria-label="Cerrar"
             @click="isOpen = false"
           />
+        </div>
+
+        <!-- Multi-draw summary when ticket covers several dates -->
+        <div
+          v-if="drawDates.length > 1"
+          class="p-3 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200/70 dark:border-indigo-800/60 space-y-2 text-xs"
+        >
+          <p class="font-bold text-indigo-900 dark:text-indigo-200">
+            Boleto multidía ({{ drawDates.length }} sorteos):
+          </p>
+          <div class="flex flex-wrap gap-1.5">
+            <span
+              v-for="date in drawDates"
+              :key="date"
+              class="px-2 py-0.5 rounded-md font-semibold text-[11px]"
+              :class="ticket.drawResults?.[date]
+                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-200'
+                : 'bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-300 border border-indigo-200/60 dark:border-indigo-800'"
+            >
+              {{ formatShortDrawDate(date, true) }}
+            </span>
+          </div>
+          <p v-if="recordedDrawResults.length > 0" class="text-[11px] text-indigo-700 dark:text-indigo-300">
+            Confirmados: {{ recordedDrawResults.length }}/{{ drawDates.length }} · Acumulado:
+            <strong>{{ recordedDrawResults.reduce((sum, r) => sum + r.prize, 0).toFixed(2) }} €</strong>
+          </p>
         </div>
 
         <!-- Status selector buttons -->

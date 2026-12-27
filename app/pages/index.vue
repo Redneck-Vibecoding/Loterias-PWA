@@ -4,6 +4,7 @@ import type { LotteryTicket } from '~/stores/lottery'
 import type { LotteryOrganization, LotteryStatus } from '~/utils/lotteryGames'
 import type { PeriodFilter } from '~/utils/lotteryPeriods'
 import { getIsoWeekString } from '~/utils/lotteryPeriods'
+import { getTicketDrawDates } from '~/utils/ticketDates'
 
 const lotteryStore = useLotteryStore()
 const { tickets } = storeToRefs(lotteryStore)
@@ -29,7 +30,7 @@ const viewerPhotoUrl = ref<string | null>(null)
 const viewerPhotoTitle = ref<string>('')
 
 // All ticket dates for the period generator
-const allDates = computed(() => tickets.value.map(t => t.drawDate || t.date))
+const allDates = computed(() => tickets.value.flatMap(t => getTicketDrawDates(t)))
 
 // Filtered tickets based on active period and organization
 const filteredTickets = computed(() => {

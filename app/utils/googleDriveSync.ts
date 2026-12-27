@@ -1,6 +1,8 @@
-import type { LotteryTicket } from '~/stores/lottery'
+import type { LotteryTicket, TicketDrawVerificationRecord } from '~/stores/lottery'
 import type { SharedTicketTombstone } from '~/utils/appDatabase'
+import type { LotteryStatus } from '~/utils/lotteryGames'
 import { sanitizeRasterImageDataUrl } from '~/utils/safeDataUrl'
+import { isValidIsoDate, normalizeDrawDates } from '~/utils/ticketDates'
 
 export const SHARED_SYNC_FILE_NAME = 'lotocontrol-compartidos.json'
 export const SHARED_SYNC_SCHEMA_VERSION = 1
@@ -239,6 +241,45 @@ export const createEmptySharedDocument = (
   tombstones: []
 })
 
+const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+const VALID_NON_PENDING_STATUSES = new Set<Exclude<LotteryStatus, 'pending'>>(['won', 'lost', 'refund'])
+
+const sanitizeSharedDrawResults = (
+  raw: unknown
+): Record<string, TicketDrawVerificationRecord> | undefined => {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  const proto = Object.getPrototypeOf(raw)
+  if (proto !== Object.prototype && proto !== null) return undefined
+
+  const record = raw as Record<string, unknown>
+  const cleaned: Record<string, TicketDrawVerificationRecord> = {}
+  for (const key of Object.keys(record)) {
+    if (DANGEROUS_KEYS.has(key) || !isValidIsoDate(key)) continue
+    const entry = record[key]
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue
+    const entryRec = entry as Record<string, unknown>
+    if (
+      typeof entryRec.status !== 'string'
+      || !VALID_NON_PENDING_STATUSES.has(entryRec.status as Exclude<LotteryStatus, 'pending'>)
+    ) {
+      continue
+    }
+    if (typeof entryRec.prize !== 'number' || !Number.isFinite(entryRec.prize) || entryRec.prize < 0) {
+      continue
+    }
+    if (typeof entryRec.checkedAt !== 'string' || !entryRec.checkedAt.trim()) {
+      continue
+    }
+    cleaned[key] = {
+      status: entryRec.status as Exclude<LotteryStatus, 'pending'>,
+      prize: Math.round(entryRec.prize * 100) / 100,
+      checkedAt: entryRec.checkedAt.trim()
+    }
+  }
+
+  return Object.keys(cleaned).length > 0 ? cleaned : undefined
+}
+
 export const sanitizeSharedTicketPayload = (raw: unknown): SharedTicketPayload | null => {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
   const record = raw as Record<string, unknown>
@@ -248,6 +289,8 @@ export const sanitizeSharedTicketPayload = (raw: unknown): SharedTicketPayload |
     ticketPhoto: _ignoredPhoto,
     ticketPhotoId: _ignoredPhotoId,
     ticketPhotoDataUrl: rawPhotoDataUrl,
+    drawDates: rawDrawDates,
+    drawResults: rawDrawResults,
     ...rest
   } = record
 
@@ -259,10 +302,19 @@ export const sanitizeSharedTicketPayload = (raw: unknown): SharedTicketPayload |
     delete sanitizedRest.ticketPhotoSize
   }
 
+  const drawDateStr = typeof record.drawDate === 'string' ? record.drawDate : undefined
+  const drawDatesList = Array.isArray(rawDrawDates)
+    ? rawDrawDates.filter((entry): entry is string => typeof entry === 'string')
+    : undefined
+  const normalizedDrawDates = normalizeDrawDates(drawDatesList, drawDateStr)
+  const safeDrawResults = sanitizeSharedDrawResults(rawDrawResults)
+
   return {
     ...(sanitizedRest as unknown as SharedTicketPayload),
     id: record.id,
     shared: true,
+    ...(normalizedDrawDates.length > 1 ? { drawDates: normalizedDrawDates } : {}),
+    ...(safeDrawResults ? { drawResults: safeDrawResults } : {}),
     ...(safePhotoDataUrl ? { ticketPhotoDataUrl: safePhotoDataUrl } : {})
   }
 }

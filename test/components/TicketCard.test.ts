@@ -131,4 +131,40 @@ describe('TicketCard.vue', () => {
     })
     expect(pendingWrapper.text()).not.toContain('Balance')
   })
+
+  it('renders multiple draw date chips, overflow counter, and checked draw progress', () => {
+    const wrapper = mount(TicketCard, {
+      props: {
+        ticket: buildTicket({
+          id: 't-multi-card',
+          game: 'bonoloto',
+          gameName: 'Bonoloto',
+          status: 'pending',
+          prize: 0,
+          drawDate: '2026-12-28',
+          drawDates: [
+            '2026-12-28',
+            '2026-12-29',
+            '2026-12-30',
+            '2026-12-31',
+            '2027-01-01',
+            '2027-01-02'
+          ],
+          drawResults: {
+            '2026-12-28': { status: 'lost', prize: 0, checkedAt: '2026-12-29T08:00:00.000Z' }
+          }
+        })
+      },
+      global: {
+        stubs: nuxtUiStubs,
+        mocks: defaultComponentMocks
+      }
+    })
+
+    const text = wrapper.text()
+    expect(text).toContain('Sorteos (6):')
+    expect(text).toContain('Lun 28/12')
+    expect(text).toContain('+2')
+    expect(text).toContain('1/6 comprobados')
+  })
 })

@@ -55,6 +55,8 @@ export interface Apuesta {
  */
 export interface BoletoComprobable {
   id: string
+  /** Parent LotteryTicket id when one ticket expands into multiple draw checkables. */
+  ticketId?: string
   /** Clave de juego ya normalizada (p. ej. 'primitiva'). Otros juegos se ignoran. */
   juego: string
   fechaSorteo: string

@@ -7,6 +7,7 @@ import {
 } from '~/utils/lotteryGames'
 import type { PeriodFilter } from '~/utils/lotteryPeriods'
 import { useSharedDriveSync } from '~/composables/useSharedDriveSync'
+import { getTicketDrawDates } from '~/utils/ticketDates'
 
 const lotteryStore = useLotteryStore()
 const { tickets } = storeToRefs(lotteryStore)
@@ -57,7 +58,7 @@ const sharedTicketsCount = computed(() => lotteryStore.sharedTicketsCount)
 const privateTicketsCount = computed(() => Math.max(0, tickets.value.length - sharedTicketsCount.value))
 
 // All ticket dates for the period generator
-const allDates = computed(() => tickets.value.map(t => t.drawDate || t.date))
+const allDates = computed(() => tickets.value.flatMap(t => getTicketDrawDates(t)))
 
 // Filtered tickets
 const filteredTickets = computed(() => {

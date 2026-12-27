@@ -1,7 +1,152 @@
 // Client-side OCR helper for lottery tickets. Runs entirely in the browser with
 // tesseract.js so ticket photos never leave the user's device.
 
-const OCR_LANGS = 'spa+eng'
+const OCR_LANGS = 'spa'
+
+const canUseCanvasPreprocessing = (): boolean =>
+  typeof document !== 'undefined'
+  && typeof Image !== 'undefined'
+  && typeof URL !== 'undefined'
+  && typeof URL.createObjectURL === 'function'
+
+const loadImageElement = (source: string | Blob): Promise<{ img: HTMLImageElement, revoke: () => void }> =>
+  new Promise((resolve, reject) => {
+    const isBlob = typeof source !== 'string'
+    const url = isBlob ? URL.createObjectURL(source) : source
+    const revoke = () => {
+      if (isBlob) URL.revokeObjectURL(url)
+    }
+
+    const img = new Image()
+    img.onload = () => resolve({ img, revoke })
+    img.onerror = () => {
+      revoke()
+      reject(new Error('Could not decode image for OCR preprocessing'))
+    }
+    img.src = url
+  })
+
+const applyMildSharpen = (imageData: ImageData): ImageData => {
+  const { width, height, data } = imageData
+  const output = new Uint8ClampedArray(data.length)
+  // Mild 3x3 sharpening kernel: enhances dot-matrix thermal receipt edges without heavy noise amplification.
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const idx = (y * width + x) * 4
+      if (x === 0 || y === 0 || x === width - 1 || y === height - 1) {
+        output[idx] = output[idx + 1] = output[idx + 2] = data[idx]!
+        output[idx + 3] = 255
+        continue
+      }
+      const center = data[idx]! * 5
+      const neighbors =
+        data[idx - 4]!
+        + data[idx + 4]!
+        + data[idx - width * 4]!
+        + data[idx + width * 4]!
+      const value = Math.max(0, Math.min(255, Math.round(center - neighbors)))
+      output[idx] = output[idx + 1] = output[idx + 2] = value
+      output[idx + 3] = 255
+    }
+  }
+  return new ImageData(output, width, height)
+}
+
+/**
+ * Prepares a ticket photo for Tesseract OCR by normalizing dimensions into [1400, 2200],
+ * stretching grayscale luminance between the 2nd and 98th percentiles, applying mild
+ * sharpening for thermal dot-matrix fonts, and exporting a lossless PNG Blob.
+ */
+export async function preprocessImageForOcr(source: string | Blob): Promise<string | Blob> {
+  if (!canUseCanvasPreprocessing()) {
+    return source
+  }
+
+  try {
+    const { img, revoke } = await loadImageElement(source)
+    try {
+      const srcW = img.naturalWidth || img.width
+      const srcH = img.naturalHeight || img.height
+      if (srcW <= 0 || srcH <= 0) return source
+
+      const maxSide = 2200
+      const minTargetWidth = 1400
+      let scale = 1
+
+      if (srcW < minTargetWidth) {
+        scale = minTargetWidth / srcW
+      }
+      if (Math.max(srcW * scale, srcH * scale) > maxSide) {
+        scale = maxSide / Math.max(srcW, srcH)
+      }
+
+      const width = Math.max(1, Math.round(srcW * scale))
+      const height = Math.max(1, Math.round(srcH * scale))
+
+      const canvas = document.createElement('canvas')
+      canvas.width = width
+      canvas.height = height
+      const ctx = canvas.getContext('2d', { willReadFrequently: true })
+      if (!ctx) return source
+
+      ctx.fillStyle = '#ffffff'
+      ctx.fillRect(0, 0, width, height)
+      ctx.imageSmoothingEnabled = true
+      ctx.imageSmoothingQuality = 'high'
+      ctx.drawImage(img, 0, 0, width, height)
+
+      const imageData = ctx.getImageData(0, 0, width, height)
+      const data = imageData.data
+      const histogram = new Uint32Array(256)
+      const pixelCount = width * height
+
+      for (let i = 0; i < data.length; i += 4) {
+        const lum = Math.round(0.299 * data[i]! + 0.587 * data[i + 1]! + 0.114 * data[i + 2]!)
+        data[i] = data[i + 1] = data[i + 2] = lum
+        histogram[lum] = (histogram[lum] ?? 0) + 1
+      }
+
+      const lowTarget = Math.floor(pixelCount * 0.02)
+      const highTarget = Math.floor(pixelCount * 0.98)
+      let low = 0
+      let high = 255
+      let cumulative = 0
+
+      for (let i = 0; i < 256; i++) {
+        cumulative += histogram[i] ?? 0
+        if (cumulative >= lowTarget) {
+          low = i
+          break
+        }
+      }
+
+      cumulative = 0
+      for (let i = 255; i >= 0; i--) {
+        cumulative += histogram[i] ?? 0
+        if (cumulative >= pixelCount - highTarget) {
+          high = i
+          break
+        }
+      }
+
+      const span = Math.max(24, high - low)
+      for (let i = 0; i < data.length; i += 4) {
+        const stretched = Math.max(0, Math.min(255, Math.round(((data[i]! - low) / span) * 255)))
+        data[i] = data[i + 1] = data[i + 2] = stretched
+      }
+
+      const sharpened = applyMildSharpen(imageData)
+      ctx.putImageData(sharpened, 0, 0)
+
+      const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'))
+      return blob || source
+    } finally {
+      revoke()
+    }
+  } catch {
+    return source
+  }
+}
 
 // Recognise the combined text of one or more images, reusing a single worker.
 export async function recognizeImages(
@@ -21,6 +166,11 @@ export async function recognizeImages(
       : undefined
   })
   try {
+    if (typeof worker.setParameters === 'function') {
+      await worker.setParameters({
+        preserve_interword_spaces: '1'
+      })
+    }
     const texts: string[] = []
     for (let i = 0; i < images.length; i++) {
       pageIndex = i
@@ -31,6 +181,17 @@ export async function recognizeImages(
   } finally {
     await worker.terminate()
   }
+}
+
+/**
+ * Preprocesses a lottery ticket image for thermal-receipt legibility and runs local OCR.
+ */
+export async function recognizeTicketImage(
+  image: string | Blob,
+  onProgress?: (progress: number) => void
+): Promise<string> {
+  const prepared = await preprocessImageForOcr(image)
+  return recognizeImages([prepared], onProgress)
 }
 
 export async function recognizeText(
