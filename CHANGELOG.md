@@ -1,3 +1,10 @@
+## [1.8.4](https://github.com/Redneck-Vibecoding/Loterias-PWA/compare/v1.8.3...v1.8.4) (2026-12-27)
+
+
+### Bug Fixes
+
+* **cropper:** select full ticket image by default to avoid clipping OCR and QR ([0617de4](https://github.com/Redneck-Vibecoding/Loterias-PWA/commit/0617de42010efeccc1300e8b536c585bbcc404c6))
+
 ## [1.8.3](https://github.com/Redneck-Vibecoding/Loterias-PWA/compare/v1.8.2...v1.8.3) (2026-12-27)
 
 
