@@ -1,3 +1,10 @@
+## [1.8.5](https://github.com/Redneck-Vibecoding/Loterias-PWA/compare/v1.8.4...v1.8.5) (2026-12-27)
+
+
+### Bug Fixes
+
+* **ocr:** avoid oversharpening digits and tolerate OCR digit confusions in dates and stars ([c672736](https://github.com/Redneck-Vibecoding/Loterias-PWA/commit/c6727366644cabf30bd3959ac4a75a8c22f30edc))
+
 ## [1.8.4](https://github.com/Redneck-Vibecoding/Loterias-PWA/compare/v1.8.3...v1.8.4) (2026-12-27)
 
 
