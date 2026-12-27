@@ -29,7 +29,7 @@ const loadImageElement = (source: string | Blob): Promise<{ img: HTMLImageElemen
 const applyMildSharpen = (imageData: ImageData): ImageData => {
   const { width, height, data } = imageData
   const output = new Uint8ClampedArray(data.length)
-  // Mild 3x3 sharpening kernel: enhances dot-matrix thermal receipt edges without heavy noise amplification.
+  // Gentle unsharp mask: lifts faded thermal-receipt strokes without harsh ringing artifacts.
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const idx = (y * width + x) * 4
@@ -38,13 +38,14 @@ const applyMildSharpen = (imageData: ImageData): ImageData => {
         output[idx + 3] = 255
         continue
       }
-      const center = data[idx]! * 5
-      const neighbors =
+      const center = data[idx]!
+      const neighborsAvg = (
         data[idx - 4]!
         + data[idx + 4]!
         + data[idx - width * 4]!
         + data[idx + width * 4]!
-      const value = Math.max(0, Math.min(255, Math.round(center - neighbors)))
+      ) * 0.25
+      const value = Math.max(0, Math.min(255, Math.round(center + 0.35 * (center - neighborsAvg))))
       output[idx] = output[idx + 1] = output[idx + 2] = value
       output[idx + 3] = 255
     }
@@ -53,9 +54,10 @@ const applyMildSharpen = (imageData: ImageData): ImageData => {
 }
 
 /**
- * Prepares a ticket photo for Tesseract OCR by normalizing dimensions into [1400, 2200],
- * stretching grayscale luminance between the 2nd and 98th percentiles, applying mild
- * sharpening for thermal dot-matrix fonts, and exporting a lossless PNG Blob.
+ * Prepares a ticket photo for Tesseract OCR by normalizing dimensions into [1000, 1800],
+ * adding a white quiet-zone margin, converting the inner receipt area to grayscale,
+ * conditionally stretching contrast and applying a gentle unsharp mask only on low-contrast
+ * images (high - low < 200), and exporting a lossless PNG Blob.
  */
 export async function preprocessImageForOcr(source: string | Blob): Promise<string | Blob> {
   if (!canUseCanvasPreprocessing()) {
@@ -69,8 +71,9 @@ export async function preprocessImageForOcr(source: string | Blob): Promise<stri
       const srcH = img.naturalHeight || img.height
       if (srcW <= 0 || srcH <= 0) return source
 
-      const maxSide = 2200
-      const minTargetWidth = 1400
+      const maxSide = 1800
+      const minTargetWidth = 1000
+      const pad = 24
       let scale = 1
 
       if (srcW < minTargetWidth) {
@@ -80,25 +83,26 @@ export async function preprocessImageForOcr(source: string | Blob): Promise<stri
         scale = maxSide / Math.max(srcW, srcH)
       }
 
-      const width = Math.max(1, Math.round(srcW * scale))
-      const height = Math.max(1, Math.round(srcH * scale))
+      const drawWidth = Math.max(1, Math.round(srcW * scale))
+      const drawHeight = Math.max(1, Math.round(srcH * scale))
 
       const canvas = document.createElement('canvas')
-      canvas.width = width
-      canvas.height = height
+      canvas.width = drawWidth + pad * 2
+      canvas.height = drawHeight + pad * 2
       const ctx = canvas.getContext('2d', { willReadFrequently: true })
       if (!ctx) return source
 
       ctx.fillStyle = '#ffffff'
-      ctx.fillRect(0, 0, width, height)
+      ctx.fillRect(0, 0, canvas.width, canvas.height)
       ctx.imageSmoothingEnabled = true
       ctx.imageSmoothingQuality = 'high'
-      ctx.drawImage(img, 0, 0, width, height)
+      ctx.drawImage(img, pad, pad, drawWidth, drawHeight)
 
-      const imageData = ctx.getImageData(0, 0, width, height)
+      // Read only the inner receipt region so the white quiet zone does not skew the histogram.
+      const imageData = ctx.getImageData(pad, pad, drawWidth, drawHeight)
       const data = imageData.data
       const histogram = new Uint32Array(256)
-      const pixelCount = width * height
+      const pixelCount = drawWidth * drawHeight
 
       for (let i = 0; i < data.length; i += 4) {
         const lum = Math.round(0.299 * data[i]! + 0.587 * data[i + 1]! + 0.114 * data[i + 2]!)
@@ -129,14 +133,17 @@ export async function preprocessImageForOcr(source: string | Blob): Promise<stri
         }
       }
 
-      const span = Math.max(24, high - low)
-      for (let i = 0; i < data.length; i += 4) {
-        const stretched = Math.max(0, Math.min(255, Math.round(((data[i]! - low) / span) * 255)))
-        data[i] = data[i + 1] = data[i + 2] = stretched
+      if (high - low < 200) {
+        const span = Math.max(24, high - low)
+        for (let i = 0; i < data.length; i += 4) {
+          const stretched = Math.max(0, Math.min(255, Math.round(((data[i]! - low) / span) * 255)))
+          data[i] = data[i + 1] = data[i + 2] = stretched
+        }
+        const sharpened = applyMildSharpen(imageData)
+        ctx.putImageData(sharpened, pad, pad)
+      } else {
+        ctx.putImageData(imageData, pad, pad)
       }
-
-      const sharpened = applyMildSharpen(imageData)
-      ctx.putImageData(sharpened, 0, 0)
 
       const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'))
       return blob || source

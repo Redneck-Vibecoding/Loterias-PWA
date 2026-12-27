@@ -161,4 +161,39 @@ describe('lotteryOcr', () => {
     expect(fallback.numbers).toBeUndefined()
     expect(fallback.drawDate).toMatch(/^\d{4}-\d{2}-\d{2}$/)
   })
+
+  it('tolerates OCR digit confusions in dates and costs and recognizes EST star separators', () => {
+    const noisyEuromillones = `
+      LOTERIAS Y APUESTAS DEL ESTADO
+      EUROMILLONES
+      SORTEOS: MAR 29 DIC 26
+      Y VIE O1 ENE 27
+      EXP: O5/12/2O26 10:12
+      1: 08 19 24 33 46  EST: 02 08
+      TOTAL 5,OO €
+    `
+
+    const parsed = parseLotteryTicketText(noisyEuromillones)
+    expect(parsed.game).toBe('euromillones')
+    expect(parsed.drawDates).toEqual(['2026-12-29', '2027-01-01'])
+    expect(parsed.numbers).toBe('08 19 24 33 46 + 02 08')
+    expect(parsed.cost).toBe(5.00)
+
+    const numericConfused = parseLotteryTicketText('LA PRIMITIVA\nSORTEO: O5/12/2O26\nTOTAL: 1,OO EUR')
+    expect(numericConfused.drawDates).toEqual(['2026-12-05'])
+    expect(numericConfused.cost).toBe(1.00)
+
+    const twoLineEst = `
+      EUROMILLONES
+      LO MAR 29
+      08 19 24 33 46
+      EST: 02 08
+      TOTAL 2,50 €
+    `
+    const parsedTwoLine = parseLotteryTicketText(twoLineEst)
+    expect(parsedTwoLine.detectedDrawDate).toBe(false)
+    expect(parsedTwoLine.drawDates).toEqual([])
+    expect(parsedTwoLine.numbers).toBe('08 19 24 33 46 + 02 08')
+    expect(parsedTwoLine.cost).toBe(2.50)
+  })
 })

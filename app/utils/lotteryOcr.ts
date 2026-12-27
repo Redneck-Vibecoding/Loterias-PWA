@@ -109,13 +109,23 @@ interface DateCandidate {
   end: number
 }
 
+const normalizeOcrDigits = (raw: string): string =>
+  raw.replace(/[OQ]/g, '0').replace(/[IL|]/g, '1')
+
+// Require at least one genuine digit per token so short Spanish words like "LO" or "EL" do not match.
+const OCR_DAY_PATTERN = '(?=[0-9OIL]*\\d)[0-9OIL]{1,2}'
+const OCR_YEAR_PATTERN = '(?=[0-9OIL]*\\d)[0-9OIL]{2,4}'
+
 const extractDateCandidates = (lines: string[]): DateCandidate[] => {
   const candidates: DateCandidate[] = []
   const textMonthRe = new RegExp(
-    `\\b(\\d{1,2})\\s*(?:DE\\s+|[-/.]\\s*)?(${MONTH_NAMES_PATTERN})\\.?\\s*(?:DE\\s+|[-/.]\\s*)?(\\d{2,4})\\b`,
+    `\\b(${OCR_DAY_PATTERN})\\s*(?:DE\\s+|[-/.]\\s*)?(${MONTH_NAMES_PATTERN})\\.?\\s*(?:DE\\s+|[-/.]\\s*)?(${OCR_YEAR_PATTERN})\\b`,
     'g'
   )
-  const numericDateRe = /\b(\d{1,2})\s*[/.-]\s*(\d{1,2})\s*[/.-]\s*(\d{2,4})\b/g
+  const numericDateRe = new RegExp(
+    `\\b(${OCR_DAY_PATTERN})\\s*[/.-]\\s*(${OCR_DAY_PATTERN})\\s*[/.-]\\s*(${OCR_YEAR_PATTERN})\\b`,
+    'g'
+  )
 
   const addCandidate = (
     iso: string,
@@ -143,7 +153,7 @@ const extractDateCandidates = (lines: string[]): DateCandidate[] => {
     while ((match = textMonthRe.exec(lineUpper)) !== null) {
       const monthNum = MONTH_MAP[match[2] ?? '']
       if (!monthNum) continue
-      const iso = buildIsoIfValid(match[1]!, monthNum, match[3]!)
+      const iso = buildIsoIfValid(normalizeOcrDigits(match[1]!), monthNum, normalizeOcrDigits(match[3]!))
       if (!iso) continue
       const start = match.index
       const end = match.index + match[0].length
@@ -157,7 +167,11 @@ const extractDateCandidates = (lines: string[]): DateCandidate[] => {
       const end = match.index + match[0].length
       // Ignore numeric fragments overlapping an already-parsed text month match.
       if (matchedSpans.some(([s, e]) => start < e && end > s)) continue
-      const iso = buildIsoIfValid(match[1]!, match[2]!, match[3]!)
+      const iso = buildIsoIfValid(
+        normalizeOcrDigits(match[1]!),
+        normalizeOcrDigits(match[2]!),
+        normalizeOcrDigits(match[3]!)
+      )
       if (!iso) continue
       addCandidate(iso, lineUpper, lineIndex, start, end, false)
     }
@@ -284,7 +298,7 @@ const detectGameAndOrg = (upper: string): {
 }
 
 const parseAmountToken = (raw: string): number | undefined => {
-  const normalized = raw.replace(/\s+/g, '').replace(',', '.')
+  const normalized = raw.replace(/\s+/g, '').replace(/O/gi, '0').replace(',', '.')
   const parsed = Number.parseFloat(normalized)
   if (!Number.isFinite(parsed) || parsed <= 0 || parsed >= 1000) return undefined
   return Math.round(parsed * 100) / 100
@@ -292,11 +306,11 @@ const parseAmountToken = (raw: string): number | undefined => {
 
 const detectCost = (text: string): number | undefined => {
   const priorityPatterns: RegExp[] = [
-    /(?:TOTAL(?:\s+A\s+PAGAR)?|A\s+PAGAR|IMPORTE)\s*[:=]?\s*(\d{1,3}\s*[.,]\s*\d{2})(?:\s*(?:€|EUR(?:OS)?|E\b))?/i,
-    /(?:PRECIO|EUROS?|EUR)\s*[:=]?\s*(\d{1,3}\s*[.,]\s*\d{2})/i,
-    /(\d{1,3}\s*[.,]\s*\d{2})\s*(?:€|EUR(?:OS)?\b)/i,
-    /(?:€)\s*(\d{1,3}\s*[.,]\s*\d{2})/i,
-    /(\d{1,3}\s*[.,]\s*\d{2})\s*E\b/
+    /(?:TOTAL(?:\s+A\s+PAGAR)?|A\s+PAGAR|IMPORTE)\s*[:=]?\s*(\d{1,3}\s*[.,]\s*[0-9O]{2})(?:\s*(?:€|EUR(?:OS)?|E\b))?/i,
+    /(?:PRECIO|EUROS?|EUR)\s*[:=]?\s*(\d{1,3}\s*[.,]\s*[0-9O]{2})/i,
+    /(\d{1,3}\s*[.,]\s*[0-9O]{2})\s*(?:€|EUR(?:OS)?\b)/i,
+    /(?:€)\s*(\d{1,3}\s*[.,]\s*[0-9O]{2})/i,
+    /(\d{1,3}\s*[.,]\s*[0-9O]{2})\s*E\b/
   ]
 
   for (const regex of priorityPatterns) {
@@ -351,7 +365,7 @@ const isLikelyCandidateLine = (rawLine: string): boolean => {
   const dateCandidates = extractDateCandidates([rawLine])
   if (dateCandidates.length > 0) {
     const hasFourDigitYear = /\b\d{1,2}\s*[/.-]\s*\d{1,2}\s*[/.-]\s*\d{4}\b/.test(upper)
-    const hasTextMonth = new RegExp(`\\b\\d{1,2}\\s*(?:DE\\s+|[-/.]\\s*)?(?:${MONTH_NAMES_PATTERN})\\b`).test(upper)
+    const hasTextMonth = new RegExp(`\\b${OCR_DAY_PATTERN}\\s*(?:DE\\s+|[-/.]\\s*)?(?:${MONTH_NAMES_PATTERN})\\b`).test(upper)
     const isOnlyDate = /^\d{1,2}\s*[/.-]\s*\d{1,2}\s*[/.-]\s*\d{2,4}$/.test(upper)
     const hasDateLabel = DRAW_LINE_KEYWORD_RE.test(upper) || SALE_LINE_KEYWORD_RE.test(upper)
     if (hasFourDigitYear || hasTextMonth || isOnlyDate || hasDateLabel) {
@@ -424,7 +438,7 @@ const parseEuromillonesNumbers = (text: string): { numbers?: string, betsCount?:
 
     const upper = stripAccents(rawLine).toUpperCase()
       .replace(/\(?\s*EL\s+MILL[O]N\s*[:=]?\s*[A-Z0-9-]+\s*\)?/g, ' ')
-    const starSplit = upper.split(/\+|ESTRELLAS?\s*[:=]?|\bE\s*[:=]|\*/)
+    const starSplit = upper.split(/\+|ESTRELLAS?\s*[:=.]?|\bEST\.?(?:\s*[:=]|\s+)|\bE\s*[:=]|\*/)
 
     if (starSplit.length >= 2) {
       const mainNums = extractIntegersFromLine(starSplit[0] ?? '')
@@ -453,7 +467,7 @@ const parseEuromillonesNumbers = (text: string): { numbers?: string, betsCount?:
     const mainOnly = nums.length === 6 && nums[0]! >= 1 && nums[0]! <= 8 ? nums.slice(1) : nums
     if (mainOnly.length === 5 && isValidUniqueSet(mainOnly, 1, 50) && i + 1 < lines.length) {
       const nextUpper = stripAccents(lines[i + 1]!).toUpperCase()
-      const nextStarMatch = nextUpper.match(/(?:ESTRELLAS?|E|\*|\+)\s*[:=]?\s*(.+)/)
+      const nextStarMatch = nextUpper.match(/(?:ESTRELLAS?|EST\.?|E|\*|\+)\s*[:=]?\s*(.+)/)
       if (nextStarMatch?.[1]) {
         const stars = parseStarsFromSegment(nextStarMatch[1])
         if (stars) {
