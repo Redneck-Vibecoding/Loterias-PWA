@@ -1,3 +1,10 @@
+## [1.8.3](https://github.com/Redneck-Vibecoding/Loterias-PWA/compare/v1.8.2...v1.8.3) (2026-12-27)
+
+
+### Bug Fixes
+
+* **scanner,ocr:** fix local barcode/QR scanning, ticket OCR, and multi-date draws ([41f8cf0](https://github.com/Redneck-Vibecoding/Loterias-PWA/commit/41f8cf0b1b486496fd606501ae30f6f1cf59874f))
+
 ## [1.8.2](https://github.com/Redneck-Vibecoding/Loterias-PWA/compare/v1.8.1...v1.8.2) (2026-12-26)
 
 
