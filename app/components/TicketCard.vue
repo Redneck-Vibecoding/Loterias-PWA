@@ -78,8 +78,8 @@ const handleViewPhoto = () => {
     }"
   >
     <!-- Header: Org Badge + Game Title + Status -->
-    <div class="flex items-start justify-between gap-2">
-      <div class="flex items-start gap-3">
+    <div class="flex items-start justify-between gap-2 min-w-0">
+      <div class="flex items-start gap-3 min-w-0 flex-1">
         <!-- Game Icon Circle -->
         <div
           class="size-11 rounded-2xl flex items-center justify-center shrink-0 shadow-xs"
@@ -91,7 +91,7 @@ const handleViewPhoto = () => {
           <UIcon :name="gameDef.icon" class="size-6" />
         </div>
 
-        <div>
+        <div class="min-w-0 flex-1">
           <!-- Tags / Badges -->
           <div class="flex flex-wrap items-center gap-1.5 mb-1">
             <span
@@ -278,8 +278,8 @@ const handleViewPhoto = () => {
     </div>
 
     <!-- Financial Breakdown: Gasto, Premio & Balance -->
-    <div class="pt-3 border-t border-gray-100 dark:border-gray-800 flex items-center justify-between">
-      <div class="flex items-center gap-4">
+    <div class="pt-3 border-t border-gray-100 dark:border-gray-800 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex flex-wrap items-center gap-3 sm:gap-4 min-w-0">
         <!-- Gasto -->
         <div>
           <span class="block text-[11px] font-semibold uppercase text-gray-400">Gasto</span>

@@ -80,12 +80,131 @@
     margin-bottom: 0.6em;
 }
 
+html,
+body {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
+    overflow-x: clip;
+    overscroll-behavior-x: none;
+    touch-action: pan-y;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+}
+
+#__nuxt {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
+    overflow-x: clip;
+}
+
+fieldset {
+    min-width: 0;
+    max-width: 100%;
+}
+
+input,
+select,
+textarea {
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+input[type="date"],
+input[type="time"],
+input[type="datetime-local"],
+input[type="month"],
+input[type="week"] {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+    text-align: left;
+}
+
+input[type="date"]::-webkit-date-and-time-value {
+    text-align: left;
+}
+
 /* iOS Safari zooms the viewport when a focused form control is below 16px. */
 @media (max-width: 767px) {
     input,
     select,
     textarea {
-        font-size: 16px;
+        font-size: max(1rem, 1em);
+    }
+}
+
+/* Directional View Transitions for bottom-nav tab switches */
+.app-shell-header {
+    view-transition-name: app-header;
+}
+
+.app-shell-main {
+    view-transition-name: app-page-content;
+}
+
+.app-shell-bottom-nav {
+    view-transition-name: app-bottom-nav;
+}
+
+@keyframes app-slide-to-left {
+    to {
+        transform: translateX(-28%);
+        opacity: 0;
+    }
+}
+
+@keyframes app-slide-from-right {
+    from {
+        transform: translateX(28%);
+        opacity: 0;
+    }
+}
+
+@keyframes app-slide-to-right {
+    to {
+        transform: translateX(28%);
+        opacity: 0;
+    }
+}
+
+@keyframes app-slide-from-left {
+    from {
+        transform: translateX(-28%);
+        opacity: 0;
+    }
+}
+
+::view-transition-group(app-page-content) {
+    animation-duration: 0.24s;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+    animation-fill-mode: both;
+}
+
+html:active-view-transition-type(forward)::view-transition-old(app-page-content) {
+    animation: app-slide-to-left 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+html:active-view-transition-type(forward)::view-transition-new(app-page-content) {
+    animation: app-slide-from-right 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+html:active-view-transition-type(backward)::view-transition-old(app-page-content) {
+    animation: app-slide-to-right 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+html:active-view-transition-type(backward)::view-transition-new(app-page-content) {
+    animation: app-slide-from-left 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    ::view-transition-group(app-page-content),
+    ::view-transition-old(app-page-content),
+    ::view-transition-new(app-page-content) {
+        animation: none !important;
     }
 }
 

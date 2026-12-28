@@ -277,13 +277,13 @@ const resetFilters = () => {
       <!-- Filter Selectors -->
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
         <!-- Organization Selector -->
-        <div class="space-y-1">
+        <div class="space-y-1 min-w-0">
           <label class="block text-[11px] font-bold text-gray-500 uppercase tracking-wider">
             Organización
           </label>
           <select
             v-model="selectedOrg"
-            class="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs font-semibold text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
+            class="w-full min-w-0 max-w-full min-h-11 sm:min-h-0 px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs font-semibold text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
           >
             <option value="all">Todas (ONLAE, ONCE, Otros)</option>
             <option value="onlae">ONLAE / Loterías del Estado</option>
@@ -293,13 +293,13 @@ const resetFilters = () => {
         </div>
 
         <!-- Game Type Selector -->
-        <div class="space-y-1">
+        <div class="space-y-1 min-w-0">
           <label class="block text-[11px] font-bold text-gray-500 uppercase tracking-wider">
             Tipo de Juego
           </label>
           <select
             v-model="selectedGame"
-            class="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs font-semibold text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
+            class="w-full min-w-0 max-w-full min-h-11 sm:min-h-0 px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs font-semibold text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
           >
             <option value="all">Todos los juegos</option>
             <option v-for="g in availableGames" :key="g.id" :value="g.id">
@@ -309,13 +309,13 @@ const resetFilters = () => {
         </div>
 
         <!-- Status Selector -->
-        <div class="space-y-1">
+        <div class="space-y-1 min-w-0">
           <label class="block text-[11px] font-bold text-gray-500 uppercase tracking-wider">
             Estado del Premio
           </label>
           <select
             v-model="selectedStatus"
-            class="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs font-semibold text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
+            class="w-full min-w-0 max-w-full min-h-11 sm:min-h-0 px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs font-semibold text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
           >
             <option value="all">Todos los estados</option>
             <option value="pending">Pendientes de sorteo</option>

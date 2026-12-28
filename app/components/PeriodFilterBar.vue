@@ -75,90 +75,90 @@ const setPeriodType = (type: PeriodType) => {
 </script>
 
 <template>
-  <div class="rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-3 sm:p-4 shadow-xs space-y-3">
+  <div class="w-full max-w-full min-w-0 overflow-x-clip rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-3 sm:p-4 shadow-xs space-y-3">
     <!-- Period Type Tabs -->
-    <div class="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 scrollbar-none">
+    <div class="flex flex-wrap items-stretch gap-1.5 w-full">
       <button
         type="button"
-        class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer shrink-0"
+        class="flex-1 min-w-[calc(33.333%-0.375rem)] sm:flex-initial justify-center px-3 py-2 sm:py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer"
         :class="filter.type === 'week'
           ? 'bg-brand-600 text-white shadow-xs'
           : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'"
         @click="setPeriodType('week')"
       >
-        <span class="flex items-center gap-1.5">
-          <UIcon name="i-heroicons-calendar" class="size-3.5" />
+        <span class="flex items-center justify-center gap-1.5">
+          <UIcon name="i-heroicons-calendar" class="size-3.5 shrink-0" />
           Semanal
         </span>
       </button>
 
       <button
         type="button"
-        class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer shrink-0"
+        class="flex-1 min-w-[calc(33.333%-0.375rem)] sm:flex-initial justify-center px-3 py-2 sm:py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer"
         :class="filter.type === 'month'
           ? 'bg-brand-600 text-white shadow-xs'
           : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'"
         @click="setPeriodType('month')"
       >
-        <span class="flex items-center gap-1.5">
-          <UIcon name="i-heroicons-calendar-days" class="size-3.5" />
+        <span class="flex items-center justify-center gap-1.5">
+          <UIcon name="i-heroicons-calendar-days" class="size-3.5 shrink-0" />
           Mensual
         </span>
       </button>
 
       <button
         type="button"
-        class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer shrink-0"
+        class="flex-1 min-w-[calc(33.333%-0.375rem)] sm:flex-initial justify-center px-3 py-2 sm:py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer"
         :class="filter.type === 'year'
           ? 'bg-brand-600 text-white shadow-xs'
           : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'"
         @click="setPeriodType('year')"
       >
-        <span class="flex items-center gap-1.5">
-          <UIcon name="i-heroicons-clock" class="size-3.5" />
+        <span class="flex items-center justify-center gap-1.5">
+          <UIcon name="i-heroicons-clock" class="size-3.5 shrink-0" />
           Anual
         </span>
       </button>
 
       <button
         type="button"
-        class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer shrink-0"
+        class="flex-1 min-w-[calc(50%-0.25rem)] sm:flex-initial justify-center px-3 py-2 sm:py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer"
         :class="filter.type === 'all'
           ? 'bg-brand-600 text-white shadow-xs'
           : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'"
         @click="setPeriodType('all')"
       >
-        <span class="flex items-center gap-1.5">
-          <UIcon name="i-heroicons-archive-box" class="size-3.5" />
+        <span class="flex items-center justify-center gap-1.5">
+          <UIcon name="i-heroicons-archive-box" class="size-3.5 shrink-0" />
           Todo el Histórico
         </span>
       </button>
 
       <button
         type="button"
-        class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer shrink-0"
+        class="flex-1 min-w-[calc(50%-0.25rem)] sm:flex-initial justify-center px-3 py-2 sm:py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer"
         :class="filter.type === 'custom'
           ? 'bg-brand-600 text-white shadow-xs'
           : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'"
         @click="setPeriodType('custom')"
       >
-        <span class="flex items-center gap-1.5">
-          <UIcon name="i-heroicons-adjustments-horizontal" class="size-3.5" />
+        <span class="flex items-center justify-center gap-1.5">
+          <UIcon name="i-heroicons-adjustments-horizontal" class="size-3.5 shrink-0" />
           Rango
         </span>
       </button>
     </div>
 
     <!-- Period Sub-controls -->
-    <div class="pt-1 flex flex-wrap items-center gap-3">
+    <div class="pt-1 flex flex-wrap items-center gap-3 w-full min-w-0">
       <!-- Week selector -->
-      <div v-if="filter.type === 'week'" class="flex items-center gap-2 w-full sm:w-auto">
+      <div v-if="filter.type === 'week'" class="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2 w-full min-w-0">
         <label class="text-xs text-gray-500 dark:text-gray-400 font-semibold shrink-0">
           Semana:
         </label>
         <select
           v-model="filter.week"
-          class="flex-1 sm:w-72 px-3 py-1.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs font-bold text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
+          class="w-full min-w-0 max-w-full sm:w-72 min-h-11 sm:min-h-0 px-3 py-2 sm:py-1.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs font-bold text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
         >
           <option v-for="w in availableWeeks" :key="w.value" :value="w.value">
             {{ w.label }}
@@ -167,10 +167,10 @@ const setPeriodType = (type: PeriodType) => {
       </div>
 
       <!-- Month & Year selector -->
-      <div v-else-if="filter.type === 'month'" class="flex items-center gap-2 w-full sm:w-auto">
+      <div v-else-if="filter.type === 'month'" class="grid grid-cols-1 min-[360px]:grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto min-w-0">
         <select
           v-model.number="filter.month"
-          class="px-3 py-1.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs font-bold text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
+          class="w-full min-w-0 max-w-full min-h-11 sm:min-h-0 px-3 py-2 sm:py-1.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs font-bold text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
         >
           <option v-for="m in monthsList" :key="m.value" :value="m.value">
             {{ m.label }}
@@ -179,7 +179,7 @@ const setPeriodType = (type: PeriodType) => {
 
         <select
           v-model.number="filter.year"
-          class="px-3 py-1.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs font-bold text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
+          class="w-full min-w-0 max-w-full min-h-11 sm:min-h-0 px-3 py-2 sm:py-1.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs font-bold text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
         >
           <option v-for="y in yearsList" :key="y" :value="y">
             {{ y }}
@@ -188,11 +188,11 @@ const setPeriodType = (type: PeriodType) => {
       </div>
 
       <!-- Year only selector -->
-      <div v-else-if="filter.type === 'year'" class="flex items-center gap-2">
-        <label class="text-xs text-gray-500 dark:text-gray-400 font-semibold">Año:</label>
+      <div v-else-if="filter.type === 'year'" class="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2 w-full sm:w-auto min-w-0">
+        <label class="text-xs text-gray-500 dark:text-gray-400 font-semibold shrink-0">Año:</label>
         <select
           v-model.number="filter.year"
-          class="px-3 py-1.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs font-bold text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
+          class="w-full min-w-0 max-w-full sm:w-auto min-h-11 sm:min-h-0 px-3 py-2 sm:py-1.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs font-bold text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
         >
           <option v-for="y in yearsList" :key="y" :value="y">
             {{ y }}
@@ -201,22 +201,28 @@ const setPeriodType = (type: PeriodType) => {
       </div>
 
       <!-- Custom Date range selector -->
-      <div v-else-if="filter.type === 'custom'" class="flex flex-wrap items-center gap-2">
-        <div class="flex items-center gap-1.5">
-          <span class="text-xs text-gray-500">Desde:</span>
+      <div v-else-if="filter.type === 'custom'" class="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full min-w-0">
+        <div class="flex flex-col gap-1 w-full min-w-0">
+          <label for="period-filter-start-date" class="text-xs font-semibold text-gray-500 dark:text-gray-400">
+            Desde:
+          </label>
           <input
+            id="period-filter-start-date"
             v-model="filter.startDate"
             type="date"
-            class="px-2.5 py-1 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs font-medium text-gray-900 dark:text-white"
-          />
+            class="w-full min-w-0 max-w-full min-h-11 px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm font-semibold text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
+          >
         </div>
-        <div class="flex items-center gap-1.5">
-          <span class="text-xs text-gray-500">Hasta:</span>
+        <div class="flex flex-col gap-1 w-full min-w-0">
+          <label for="period-filter-end-date" class="text-xs font-semibold text-gray-500 dark:text-gray-400">
+            Hasta:
+          </label>
           <input
+            id="period-filter-end-date"
             v-model="filter.endDate"
             type="date"
-            class="px-2.5 py-1 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs font-medium text-gray-900 dark:text-white"
-          />
+            class="w-full min-w-0 max-w-full min-h-11 px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm font-semibold text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
+          >
         </div>
       </div>
 

@@ -380,15 +380,15 @@ const handleSyncSharedTickets = async () => {
     <!-- 2. SIMULTANEOUS FINANCIAL METRICS SECTION -->
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
       <!-- Gasto Total -->
-      <div class="rounded-3xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-4 sm:p-5 shadow-xs flex flex-col justify-between">
-        <div class="flex items-center justify-between">
+      <div class="min-w-0 rounded-3xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-4 sm:p-5 shadow-xs flex flex-col justify-between">
+        <div class="flex items-center justify-between gap-1">
           <span class="text-xs font-bold uppercase tracking-wider text-gray-400">Gasto Total</span>
-          <div class="size-8 rounded-xl bg-blue-50 dark:bg-blue-950 flex items-center justify-center text-brand-600 dark:text-brand-400">
+          <div class="size-8 rounded-xl bg-blue-50 dark:bg-blue-950 flex items-center justify-center text-brand-600 dark:text-brand-400 shrink-0">
             <UIcon name="i-heroicons-shopping-bag" class="size-4" />
           </div>
         </div>
-        <div class="mt-2">
-          <span class="text-2xl sm:text-3xl font-black text-gray-900 dark:text-white block">
+        <div class="mt-2 min-w-0">
+          <span class="text-xl sm:text-3xl font-black text-gray-900 dark:text-white block break-words">
             {{ metrics.totalCost.toFixed(2) }} €
           </span>
           <span class="text-xs text-gray-500 dark:text-gray-400 mt-0.5 block">
@@ -398,15 +398,15 @@ const handleSyncSharedTickets = async () => {
       </div>
 
       <!-- Premios Totales -->
-      <div class="rounded-3xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-4 sm:p-5 shadow-xs flex flex-col justify-between">
-        <div class="flex items-center justify-between">
+      <div class="min-w-0 rounded-3xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-4 sm:p-5 shadow-xs flex flex-col justify-between">
+        <div class="flex items-center justify-between gap-1">
           <span class="text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Premios Totales</span>
-          <div class="size-8 rounded-xl bg-emerald-50 dark:bg-emerald-950 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
+          <div class="size-8 rounded-xl bg-emerald-50 dark:bg-emerald-950 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
             <UIcon name="i-heroicons-trophy" class="size-4" />
           </div>
         </div>
-        <div class="mt-2">
-          <span class="text-2xl sm:text-3xl font-black text-emerald-600 dark:text-emerald-400 block">
+        <div class="mt-2 min-w-0">
+          <span class="text-xl sm:text-3xl font-black text-emerald-600 dark:text-emerald-400 block break-words">
             {{ metrics.totalPrizes.toFixed(2) }} €
           </span>
           <span class="text-xs text-gray-500 dark:text-gray-400 mt-0.5 block">
@@ -417,27 +417,27 @@ const handleSyncSharedTickets = async () => {
 
       <!-- BALANCE NETO (PREMIOS - GASTO) -->
       <div
-        class="rounded-3xl p-4 sm:p-5 shadow-xs flex flex-col justify-between border"
+        class="min-w-0 rounded-3xl p-4 sm:p-5 shadow-xs flex flex-col justify-between border"
         :class="{
           'bg-emerald-500/10 border-emerald-500/30 text-emerald-950 dark:text-emerald-100': metrics.netBalance > 0,
           'bg-cyan-500/10 border-cyan-500/30 text-cyan-950 dark:text-cyan-100': metrics.netBalance === 0,
           'bg-rose-500/10 border-rose-500/30 text-rose-950 dark:text-rose-100': metrics.netBalance < 0
         }"
       >
-        <div class="flex items-center justify-between">
+        <div class="flex items-center justify-between gap-1">
           <span class="text-xs font-bold uppercase tracking-wider" :class="metrics.netBalance >= 0 ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'">
             Balance Neto
           </span>
           <div
-            class="size-8 rounded-xl flex items-center justify-center"
+            class="size-8 rounded-xl flex items-center justify-center shrink-0"
             :class="metrics.netBalance >= 0 ? 'bg-emerald-100 dark:bg-emerald-900 text-emerald-700 dark:text-emerald-200' : 'bg-rose-100 dark:bg-rose-900 text-rose-700 dark:text-rose-200'"
           >
             <UIcon :name="metrics.netBalance >= 0 ? 'i-heroicons-arrow-trending-up' : 'i-heroicons-arrow-trending-down'" class="size-4" />
           </div>
         </div>
-        <div class="mt-2">
+        <div class="mt-2 min-w-0">
           <span
-            class="text-2xl sm:text-3xl font-black block"
+            class="text-xl sm:text-3xl font-black block break-words"
             :class="metrics.netBalance > 0 ? 'text-emerald-600 dark:text-emerald-400' : (metrics.netBalance === 0 ? 'text-cyan-600 dark:text-cyan-400' : 'text-rose-600 dark:text-rose-400')"
           >
             {{ metrics.netBalance > 0 ? `+${metrics.netBalance.toFixed(2)}` : metrics.netBalance.toFixed(2) }} €
@@ -449,15 +449,15 @@ const handleSyncSharedTickets = async () => {
       </div>
 
       <!-- Retorno / ROI (%) -->
-      <div class="rounded-3xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-4 sm:p-5 shadow-xs flex flex-col justify-between">
-        <div class="flex items-center justify-between">
+      <div class="min-w-0 rounded-3xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-4 sm:p-5 shadow-xs flex flex-col justify-between">
+        <div class="flex items-center justify-between gap-1">
           <span class="text-xs font-bold uppercase tracking-wider text-gray-400">Retorno (ROI)</span>
-          <div class="size-8 rounded-xl bg-purple-50 dark:bg-purple-950 flex items-center justify-center text-purple-600 dark:text-purple-400">
+          <div class="size-8 rounded-xl bg-purple-50 dark:bg-purple-950 flex items-center justify-center text-purple-600 dark:text-purple-400 shrink-0">
             <UIcon name="i-heroicons-chart-pie" class="size-4" />
           </div>
         </div>
-        <div class="mt-2">
-          <span class="text-2xl sm:text-3xl font-black text-gray-900 dark:text-white block">
+        <div class="mt-2 min-w-0">
+          <span class="text-xl sm:text-3xl font-black text-gray-900 dark:text-white block break-words">
             {{ metrics.roi.toFixed(1) }} %
           </span>
           <span class="text-xs text-gray-500 dark:text-gray-400 mt-0.5 block">
@@ -468,10 +468,10 @@ const handleSyncSharedTickets = async () => {
     </div>
 
     <!-- 3. ORGANIZATION FILTER PILLS -->
-    <div class="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+    <div class="flex flex-wrap items-stretch gap-2 w-full">
       <button
         type="button"
-        class="px-4 py-2 rounded-2xl text-xs font-bold transition-all cursor-pointer shrink-0 border"
+        class="flex-1 min-w-[calc(50%-0.25rem)] sm:flex-initial justify-center px-3 sm:px-4 py-2 rounded-2xl text-xs font-bold transition-all cursor-pointer border text-center"
         :class="selectedOrg === 'all'
           ? 'bg-brand-600 text-white border-brand-600 shadow-xs'
           : 'bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-gray-800 hover:bg-gray-50'"
@@ -482,44 +482,44 @@ const handleSyncSharedTickets = async () => {
 
       <button
         type="button"
-        class="px-4 py-2 rounded-2xl text-xs font-bold transition-all cursor-pointer shrink-0 border flex items-center gap-2"
+        class="flex-1 min-w-[calc(50%-0.25rem)] sm:flex-initial justify-center px-3 sm:px-4 py-2 rounded-2xl text-xs font-bold transition-all cursor-pointer border flex items-center gap-2"
         :class="selectedOrg === 'onlae'
           ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
           : 'bg-white dark:bg-gray-900 text-blue-700 dark:text-blue-300 border-gray-200 dark:border-gray-800 hover:bg-blue-50/50'"
         @click="selectedOrg = 'onlae'"
       >
-        <UIcon name="i-heroicons-building-library" class="size-4" />
+        <UIcon name="i-heroicons-building-library" class="size-4 shrink-0" />
         ONLAE / SELAE
       </button>
 
       <button
         type="button"
-        class="px-4 py-2 rounded-2xl text-xs font-bold transition-all cursor-pointer shrink-0 border flex items-center gap-2"
+        class="flex-1 min-w-[calc(50%-0.25rem)] sm:flex-initial justify-center px-3 sm:px-4 py-2 rounded-2xl text-xs font-bold transition-all cursor-pointer border flex items-center gap-2"
         :class="selectedOrg === 'once'
           ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
           : 'bg-white dark:bg-gray-900 text-emerald-700 dark:text-emerald-300 border-gray-200 dark:border-gray-800 hover:bg-emerald-50/50'"
         @click="selectedOrg = 'once'"
       >
-        <UIcon name="i-heroicons-sparkles" class="size-4" />
+        <UIcon name="i-heroicons-sparkles" class="size-4 shrink-0" />
         ONCE
       </button>
 
       <button
         type="button"
-        class="px-4 py-2 rounded-2xl text-xs font-bold transition-all cursor-pointer shrink-0 border flex items-center gap-2"
+        class="flex-1 min-w-[calc(50%-0.25rem)] sm:flex-initial justify-center px-3 sm:px-4 py-2 rounded-2xl text-xs font-bold transition-all cursor-pointer border flex items-center gap-2"
         :class="selectedOrg === 'otros'
           ? 'bg-purple-600 text-white border-purple-600 shadow-xs'
           : 'bg-white dark:bg-gray-900 text-purple-700 dark:text-purple-300 border-gray-200 dark:border-gray-800 hover:bg-purple-50/50'"
         @click="selectedOrg = 'otros'"
       >
-        <UIcon name="i-heroicons-puzzle-piece" class="size-4" />
+        <UIcon name="i-heroicons-puzzle-piece" class="size-4 shrink-0" />
         Otras Loterías
       </button>
     </div>
 
     <!-- 4. TICKETS LIST SECTION -->
     <div class="space-y-4">
-      <div class="flex items-center justify-between">
+      <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 class="text-lg font-black text-gray-900 dark:text-white">
             Boletos en este periodo

@@ -311,11 +311,11 @@ const GAME_LABELS: Record<JuegoComprobable, string> = {
 
     <!-- Expiring / Uncollected Prize Warnings -->
     <div v-if="uncollectedPrizes.length > 0" class="rounded-3xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-4 sm:p-5 shadow-xs space-y-3">
-      <div class="flex items-center justify-between">
-        <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2 min-w-0">
           <UIcon
             name="i-heroicons-exclamation-triangle"
-            class="size-5"
+            class="size-5 shrink-0"
             :class="expiringSoonPrizes.length > 0 ? 'text-amber-500' : 'text-emerald-500'"
           />
           <h2 class="text-sm font-black text-gray-900 dark:text-white">
@@ -329,7 +329,7 @@ const GAME_LABELS: Record<JuegoComprobable, string> = {
         <div
           v-for="item in uncollectedPrizes"
           :key="item.ticket.id"
-          class="p-3 rounded-2xl border flex items-center justify-between gap-3"
+          class="p-3 rounded-2xl border flex flex-wrap items-center justify-between gap-2 min-w-0"
           :class="item.claim.isExpired
             ? 'bg-rose-50/70 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800'
             : (item.claim.isExpiringSoon
@@ -428,7 +428,7 @@ const GAME_LABELS: Record<JuegoComprobable, string> = {
         </div>
 
         <!-- Desplegable de los últimos 10 sorteos -->
-        <div class="flex items-center gap-2 min-w-0">
+        <div class="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2 w-full lg:w-auto min-w-0">
           <label for="official-draw-select" class="text-xs font-bold text-gray-500 dark:text-gray-400 shrink-0">
             Sorteo ({{ officialDrawsForGame.length }}/10):
           </label>
@@ -436,7 +436,7 @@ const GAME_LABELS: Record<JuegoComprobable, string> = {
             id="official-draw-select"
             v-model="selectedOfficialDate"
             aria-label="Seleccionar sorteo histórico"
-            class="w-full sm:w-auto min-w-[220px] px-3 py-1.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs font-bold text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
+            class="w-full min-w-0 max-w-full sm:w-auto sm:min-w-[220px] min-h-11 sm:min-h-0 px-3 py-2 sm:py-1.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs font-bold text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
           >
             <option
               v-for="(item, idx) in officialDrawsForGame"
@@ -522,32 +522,32 @@ const GAME_LABELS: Record<JuegoComprobable, string> = {
 
           <div
             v-if="selectedOfficialDraw.nacional.cuartosPremios?.length || selectedOfficialDraw.nacional.quintosPremios?.length || selectedOfficialDraw.nacional.pedreas?.length"
-            class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs font-mono text-gray-700 dark:text-gray-200"
+            class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs font-mono text-gray-700 dark:text-gray-200 break-words min-w-0"
           >
-            <div v-if="selectedOfficialDraw.nacional.cuartosPremios?.length">
+            <div v-if="selectedOfficialDraw.nacional.cuartosPremios?.length" class="min-w-0 break-words">
               <strong class="font-sans text-gray-800 dark:text-gray-100">4º premios:</strong>
               {{ selectedOfficialDraw.nacional.cuartosPremios.join(', ') }}
             </div>
-            <div v-if="selectedOfficialDraw.nacional.quintosPremios?.length" class="sm:col-span-2">
+            <div v-if="selectedOfficialDraw.nacional.quintosPremios?.length" class="sm:col-span-2 min-w-0 break-words">
               <strong class="font-sans text-gray-800 dark:text-gray-100">5º premios:</strong>
               {{ selectedOfficialDraw.nacional.quintosPremios.join(', ') }}
             </div>
-            <div v-if="selectedOfficialDraw.nacional.pedreas?.length">
+            <div v-if="selectedOfficialDraw.nacional.pedreas?.length" class="min-w-0 break-words">
               <strong class="font-sans text-gray-800 dark:text-gray-100">Pedrea:</strong>
               {{ selectedOfficialDraw.nacional.pedreas.length }} números
             </div>
           </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs font-mono text-gray-600 dark:text-gray-300">
-            <div v-if="selectedOfficialDraw.nacional.extracciones4?.length">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs font-mono text-gray-600 dark:text-gray-300 break-words min-w-0">
+            <div v-if="selectedOfficialDraw.nacional.extracciones4?.length" class="min-w-0 break-words">
               <strong class="font-sans text-gray-700 dark:text-gray-200">4 cifras:</strong>
               {{ selectedOfficialDraw.nacional.extracciones4.join(', ') }}
             </div>
-            <div v-if="selectedOfficialDraw.nacional.extracciones3?.length">
+            <div v-if="selectedOfficialDraw.nacional.extracciones3?.length" class="min-w-0 break-words">
               <strong class="font-sans text-gray-700 dark:text-gray-200">3 cifras:</strong>
               {{ selectedOfficialDraw.nacional.extracciones3.join(', ') }}
             </div>
-            <div v-if="selectedOfficialDraw.nacional.extracciones2?.length">
+            <div v-if="selectedOfficialDraw.nacional.extracciones2?.length" class="min-w-0 break-words">
               <strong class="font-sans text-gray-700 dark:text-gray-200">2 cifras:</strong>
               {{ selectedOfficialDraw.nacional.extracciones2.join(', ') }}
             </div>
@@ -624,10 +624,10 @@ const GAME_LABELS: Record<JuegoComprobable, string> = {
     </section>
 
     <!-- Navigation Tabs -->
-    <div class="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+    <div class="flex flex-wrap items-stretch gap-2 w-full">
       <button
         type="button"
-        class="px-4 py-2 rounded-2xl text-xs font-bold transition-all cursor-pointer shrink-0"
+        class="flex-1 sm:flex-initial text-center px-3 sm:px-4 py-2 rounded-2xl text-xs font-bold transition-all cursor-pointer"
         :class="activeTab === 'proposals'
           ? 'bg-brand-600 text-white shadow-xs'
           : 'bg-white dark:bg-gray-900 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-800'"
@@ -638,7 +638,7 @@ const GAME_LABELS: Record<JuegoComprobable, string> = {
 
       <button
         type="button"
-        class="px-4 py-2 rounded-2xl text-xs font-bold transition-all cursor-pointer shrink-0"
+        class="flex-1 sm:flex-initial text-center px-3 sm:px-4 py-2 rounded-2xl text-xs font-bold transition-all cursor-pointer"
         :class="activeTab === 'load'
           ? 'bg-brand-600 text-white shadow-xs'
           : 'bg-white dark:bg-gray-900 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-800'"
@@ -649,7 +649,7 @@ const GAME_LABELS: Record<JuegoComprobable, string> = {
 
       <button
         type="button"
-        class="px-4 py-2 rounded-2xl text-xs font-bold transition-all cursor-pointer shrink-0"
+        class="flex-1 sm:flex-initial text-center px-3 sm:px-4 py-2 rounded-2xl text-xs font-bold transition-all cursor-pointer"
         :class="activeTab === 'history'
           ? 'bg-brand-600 text-white shadow-xs'
           : 'bg-white dark:bg-gray-900 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-800'"

@@ -55,7 +55,7 @@ const confirm = () => {
 
 <template>
   <Teleport to="body">
-    <div v-if="isOpen" class="fixed inset-0 z-[60] flex items-stretch justify-center sm:items-center sm:p-4">
+    <div v-if="isOpen" data-swipe-lock="true" class="fixed inset-0 z-[60] flex items-stretch justify-center sm:items-center sm:p-4">
       <div class="fixed inset-0 bg-gray-900/70 backdrop-blur-sm" @click="cancel" />
 
       <div

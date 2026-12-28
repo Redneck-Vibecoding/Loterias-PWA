@@ -1,28 +1,40 @@
 <script setup lang="ts">
-defineProps<{
-  links: {
-    label: string
-    icon: string
-    to: string
-  }[]
+import type { AppNavTab } from '~/utils/navigationTabs'
+
+const props = defineProps<{
+  links: readonly AppNavTab[]
+  onNavigate?: (to: string) => void | Promise<void>
 }>()
+
+const handleLinkClick = (event: MouseEvent, to: string): void => {
+  if (!props.onNavigate) return
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
+    return
+  }
+  event.preventDefault()
+  void props.onNavigate(to)
+}
 </script>
 
 <template>
-  <div class="fixed bottom-0 left-0 right-0 bg-white/95 dark:bg-gray-900/95 backdrop-blur-md border-t border-gray-200 dark:border-gray-800 z-50 pb-safe">
-    <div class="flex justify-around items-center h-16">
+  <nav
+    aria-label="Navegación principal"
+    class="fixed bottom-0 left-0 right-0 w-full max-w-full bg-white/95 dark:bg-gray-900/95 backdrop-blur-md border-t border-gray-200 dark:border-gray-800 z-50 pb-safe"
+  >
+    <div class="flex justify-around items-center h-16 w-full max-w-full">
       <NuxtLink
         v-for="link in links"
         :key="link.to"
         :to="link.to"
-        class="flex flex-col items-center justify-center w-full h-full text-gray-500 dark:text-gray-400 hover:text-brand-600 dark:hover:text-brand-400 transition-colors"
+        class="flex flex-col items-center justify-center flex-1 min-w-0 px-1 h-full text-center text-gray-500 dark:text-gray-400 hover:text-brand-600 dark:hover:text-brand-400 transition-colors"
         active-class="text-brand-600 dark:text-brand-400 font-bold"
+        @click="handleLinkClick($event, link.to)"
       >
-        <UIcon :name="link.icon" class="size-5 mb-1" />
-        <span class="text-[11px] font-semibold">{{ link.label }}</span>
+        <UIcon :name="link.icon" class="size-5 mb-1 shrink-0" />
+        <span class="text-[11px] font-semibold truncate max-w-full">{{ link.label }}</span>
       </NuxtLink>
     </div>
-  </div>
+  </nav>
 </template>
 
 <style scoped>

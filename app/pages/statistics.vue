@@ -170,11 +170,11 @@ const maxTimelineValue = computed(() => {
       </div>
 
       <!-- Quick Org & Game Filters -->
-      <div class="flex flex-wrap items-center gap-2">
-        <div class="flex items-center gap-1.5 bg-gray-100 dark:bg-gray-800 p-1 rounded-2xl">
+      <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto min-w-0">
+        <div class="flex flex-wrap items-center gap-1 w-full sm:w-auto justify-between bg-gray-100 dark:bg-gray-800 p-1 rounded-2xl">
           <button
             type="button"
-            class="px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer"
+            class="flex-1 sm:flex-initial px-3 py-1.5 sm:py-1 rounded-xl text-xs font-bold transition-all cursor-pointer text-center"
             :class="selectedOrg === 'all' ? 'bg-white dark:bg-gray-900 text-brand-600 shadow-xs' : 'text-gray-500 hover:text-gray-900 dark:hover:text-white'"
             @click="selectedOrg = 'all'"
           >
@@ -182,7 +182,7 @@ const maxTimelineValue = computed(() => {
           </button>
           <button
             type="button"
-            class="px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer"
+            class="flex-1 sm:flex-initial px-3 py-1.5 sm:py-1 rounded-xl text-xs font-bold transition-all cursor-pointer text-center"
             :class="selectedOrg === 'onlae' ? 'bg-white dark:bg-gray-900 text-blue-600 shadow-xs' : 'text-gray-500 hover:text-gray-900 dark:hover:text-white'"
             @click="selectedOrg = 'onlae'"
           >
@@ -190,7 +190,7 @@ const maxTimelineValue = computed(() => {
           </button>
           <button
             type="button"
-            class="px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer"
+            class="flex-1 sm:flex-initial px-3 py-1.5 sm:py-1 rounded-xl text-xs font-bold transition-all cursor-pointer text-center"
             :class="selectedOrg === 'once' ? 'bg-white dark:bg-gray-900 text-emerald-600 shadow-xs' : 'text-gray-500 hover:text-gray-900 dark:hover:text-white'"
             @click="selectedOrg = 'once'"
           >
@@ -198,7 +198,7 @@ const maxTimelineValue = computed(() => {
           </button>
           <button
             type="button"
-            class="px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer"
+            class="flex-1 sm:flex-initial px-3 py-1.5 sm:py-1 rounded-xl text-xs font-bold transition-all cursor-pointer text-center"
             :class="selectedOrg === 'otros' ? 'bg-white dark:bg-gray-900 text-purple-600 shadow-xs' : 'text-gray-500 hover:text-gray-900 dark:hover:text-white'"
             @click="selectedOrg = 'otros'"
           >
@@ -209,7 +209,7 @@ const maxTimelineValue = computed(() => {
         <select
           v-model="selectedGame"
           aria-label="Filtrar estadísticas por juego"
-          class="px-3 py-1.5 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-xs font-bold text-gray-800 dark:text-gray-200 outline-none focus:ring-2 focus:ring-brand-500"
+          class="w-full sm:w-auto min-w-0 max-w-full min-h-11 sm:min-h-0 px-3 py-2 sm:py-1.5 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-xs font-bold text-gray-800 dark:text-gray-200 outline-none focus:ring-2 focus:ring-brand-500"
         >
           <option value="all">Todos los juegos</option>
           <option v-for="g in availableGames" :key="g.id" :value="g.id">
@@ -346,7 +346,7 @@ const maxTimelineValue = computed(() => {
         <div
           v-for="item in recentWeeksTimeline"
           :key="item.week"
-          class="flex flex-col items-center h-full justify-end group"
+          class="flex flex-col items-center h-full justify-end group min-w-0"
         >
           <!-- Bars container -->
           <div class="flex items-end gap-1 sm:gap-2 h-32 w-full justify-center">
@@ -371,7 +371,7 @@ const maxTimelineValue = computed(() => {
 
           <!-- Net result badge -->
           <span
-            class="text-[10px] font-extrabold mt-0.5"
+            class="text-[10px] font-extrabold mt-0.5 truncate max-w-full"
             :class="item.balance >= 0 ? 'text-emerald-600' : 'text-gray-400'"
           >
             {{ item.balance > 0 ? `+${item.balance.toFixed(0)}€` : (item.balance === 0 ? '0€' : `${item.balance.toFixed(0)}€`) }}
@@ -383,7 +383,7 @@ const maxTimelineValue = computed(() => {
     <!-- 5. BREAKDOWN BY ORGANIZATION & BY GAME -->
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
       <!-- Breakdown by Organization -->
-      <div class="rounded-3xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-5 sm:p-6 shadow-xs space-y-4">
+      <div class="min-w-0 rounded-3xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-5 sm:p-6 shadow-xs space-y-4">
         <div>
           <h3 class="text-base font-bold text-gray-900 dark:text-white">
             Por Organización (ONLAE / ONCE / Otros)
@@ -401,18 +401,18 @@ const maxTimelineValue = computed(() => {
           <div
             v-for="org in orgStats"
             :key="org.orgKey"
-            class="p-3.5 rounded-2xl bg-gray-50 dark:bg-gray-800/40 border border-gray-100 dark:border-gray-800 space-y-2"
+            class="p-3.5 rounded-2xl bg-gray-50 dark:bg-gray-800/40 border border-gray-100 dark:border-gray-800 space-y-2 min-w-0"
           >
-            <div class="flex items-center justify-between text-xs">
-              <div class="flex items-center gap-2">
-                <UIcon :name="org.info.icon" class="size-4" :style="{ color: org.info.hexColor }" />
-                <span class="font-bold text-gray-900 dark:text-white">{{ org.info.name }}</span>
-                <span class="text-gray-400">({{ org.count }} boletos)</span>
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div class="flex items-center gap-2 min-w-0">
+                <UIcon :name="org.info.icon" class="size-4 shrink-0" :style="{ color: org.info.hexColor }" />
+                <span class="font-bold text-gray-900 dark:text-white truncate">{{ org.info.name }}</span>
+                <span class="text-gray-400 shrink-0">({{ org.count }} boletos)</span>
               </div>
 
               <!-- ROI -->
               <span
-                class="px-2 py-0.5 rounded-md text-[11px] font-black"
+                class="px-2 py-0.5 rounded-md text-[11px] font-black shrink-0"
                 :class="org.balance >= 0 ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300'"
               >
                 ROI: {{ org.roi.toFixed(1) }}%
@@ -421,17 +421,17 @@ const maxTimelineValue = computed(() => {
 
             <!-- Numbers -->
             <div class="grid grid-cols-3 gap-2 text-xs pt-1">
-              <div>
+              <div class="min-w-0">
                 <span class="text-gray-400 block text-[10px] uppercase">Gasto</span>
-                <strong class="text-gray-900 dark:text-white">{{ org.cost.toFixed(2) }} €</strong>
+                <strong class="text-gray-900 dark:text-white break-words">{{ org.cost.toFixed(2) }} €</strong>
               </div>
-              <div>
+              <div class="min-w-0">
                 <span class="text-gray-400 block text-[10px] uppercase">Premios</span>
-                <strong class="text-emerald-600 dark:text-emerald-400">{{ org.prize.toFixed(2) }} €</strong>
+                <strong class="text-emerald-600 dark:text-emerald-400 break-words">{{ org.prize.toFixed(2) }} €</strong>
               </div>
-              <div>
+              <div class="min-w-0">
                 <span class="text-gray-400 block text-[10px] uppercase">Balance</span>
-                <strong :class="org.balance >= 0 ? 'text-emerald-600' : 'text-rose-600'">
+                <strong class="break-words" :class="org.balance >= 0 ? 'text-emerald-600' : 'text-rose-600'">
                   {{ org.balance > 0 ? `+${org.balance.toFixed(2)}` : org.balance.toFixed(2) }} €
                 </strong>
               </div>
@@ -441,7 +441,7 @@ const maxTimelineValue = computed(() => {
       </div>
 
       <!-- Breakdown by Game -->
-      <div class="rounded-3xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-5 sm:p-6 shadow-xs space-y-4">
+      <div class="min-w-0 rounded-3xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-5 sm:p-6 shadow-xs space-y-4">
         <div>
           <h3 class="text-base font-bold text-gray-900 dark:text-white">
             Rentabilidad por Tipo de Juego
@@ -459,9 +459,9 @@ const maxTimelineValue = computed(() => {
           <div
             v-for="game in gameStats"
             :key="game.gameId"
-            class="p-3 rounded-2xl bg-gray-50 dark:bg-gray-800/40 border border-gray-100 dark:border-gray-800 flex items-center justify-between text-xs"
+            class="p-3 rounded-2xl bg-gray-50 dark:bg-gray-800/40 border border-gray-100 dark:border-gray-800 flex flex-wrap items-center justify-between gap-2 text-xs min-w-0"
           >
-            <div class="flex items-center gap-3">
+            <div class="flex items-center gap-3 min-w-0">
               <div
                 class="size-8 rounded-xl flex items-center justify-center shrink-0"
                 :style="{ backgroundColor: `${game.gameDef.hexColor}20`, color: game.gameDef.hexColor }"

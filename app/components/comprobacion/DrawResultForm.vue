@@ -370,17 +370,17 @@ const handleSubmit = async () => {
 </script>
 
 <template>
-  <form class="space-y-5" @submit.prevent="handleSubmit">
+  <form class="space-y-5 w-full min-w-0 max-w-full" @submit.prevent="handleSubmit">
     <!-- Game & Date -->
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-      <div class="space-y-1.5">
+      <div class="space-y-1.5 min-w-0">
         <label class="block text-xs font-bold uppercase tracking-wide text-gray-700 dark:text-gray-300">
           Juego SELAE
         </label>
         <select
           v-model="selectedGame"
           :disabled="Boolean(initialDraw)"
-          class="w-full px-3 py-2.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm font-bold text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500 disabled:opacity-60"
+          class="w-full min-w-0 max-w-full min-h-11 px-3 py-2.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm font-bold text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500 disabled:opacity-60"
         >
           <option v-for="opt in GAME_OPTIONS" :key="opt.value" :value="opt.value">
             {{ opt.label }}
@@ -388,7 +388,7 @@ const handleSubmit = async () => {
         </select>
       </div>
 
-      <div class="space-y-1.5">
+      <div class="space-y-1.5 min-w-0">
         <label class="block text-xs font-bold uppercase tracking-wide text-gray-700 dark:text-gray-300">
           Fecha del Sorteo
         </label>
@@ -396,7 +396,7 @@ const handleSubmit = async () => {
           v-model="drawDate"
           type="date"
           :disabled="Boolean(initialDraw)"
-          class="w-full px-3 py-2.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm font-bold text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500 disabled:opacity-60"
+          class="w-full min-w-0 max-w-full min-h-11 px-3 py-2.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm font-bold text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500 disabled:opacity-60"
         >
       </div>
     </div>
@@ -452,7 +452,7 @@ const handleSubmit = async () => {
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div class="space-y-1">
+        <div class="space-y-1 min-w-0">
           <label class="block text-xs font-bold text-gray-700 dark:text-gray-300">
             1º Premio (5 cifras) *
           </label>
@@ -462,11 +462,11 @@ const handleSubmit = async () => {
             inputmode="numeric"
             maxlength="5"
             placeholder="04215"
-            class="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-gray-900 border border-blue-300 dark:border-blue-700 font-mono text-base font-black text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
+            class="w-full min-w-0 px-3 py-2.5 rounded-xl bg-white dark:bg-gray-900 border border-blue-300 dark:border-blue-700 font-mono text-base font-black text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
           >
         </div>
 
-        <div class="space-y-1">
+        <div class="space-y-1 min-w-0">
           <label class="block text-xs font-bold text-gray-700 dark:text-gray-300">
             2º Premio (5 cifras, opcional)
           </label>
@@ -476,11 +476,11 @@ const handleSubmit = async () => {
             inputmode="numeric"
             maxlength="5"
             placeholder="18902"
-            class="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-gray-900 border border-blue-200 dark:border-blue-800 font-mono text-base font-black text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
+            class="w-full min-w-0 px-3 py-2.5 rounded-xl bg-white dark:bg-gray-900 border border-blue-200 dark:border-blue-800 font-mono text-base font-black text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
           >
         </div>
 
-        <div class="space-y-1">
+        <div class="space-y-1 min-w-0">
           <label class="block text-xs font-bold text-gray-700 dark:text-gray-300">
             3º Premio (5 cifras, opcional)
           </label>
@@ -490,13 +490,13 @@ const handleSubmit = async () => {
             inputmode="numeric"
             maxlength="5"
             placeholder="65539"
-            class="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-gray-900 border border-indigo-200 dark:border-indigo-800 font-mono text-base font-black text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
+            class="w-full min-w-0 px-3 py-2.5 rounded-xl bg-white dark:bg-gray-900 border border-indigo-200 dark:border-indigo-800 font-mono text-base font-black text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
           >
         </div>
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div class="space-y-1">
+        <div class="space-y-1 min-w-0">
           <label class="block text-xs font-bold text-gray-700 dark:text-gray-300">
             4º Premios (5 cifras, opc.)
           </label>
@@ -504,11 +504,11 @@ const handleSubmit = async () => {
             v-model="nationalFourthPrizesText"
             type="text"
             placeholder="Ej: 63042, 83256"
-            class="w-full px-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 font-mono text-xs text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
+            class="w-full min-w-0 px-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 font-mono text-xs text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
           >
         </div>
 
-        <div class="space-y-1">
+        <div class="space-y-1 min-w-0">
           <label class="block text-xs font-bold text-gray-700 dark:text-gray-300">
             5º Premios (5 cifras, opc.)
           </label>
@@ -516,11 +516,11 @@ const handleSubmit = async () => {
             v-model="nationalFifthPrizesText"
             type="text"
             placeholder="Ej: 09445, 42599"
-            class="w-full px-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 font-mono text-xs text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
+            class="w-full min-w-0 px-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 font-mono text-xs text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
           >
         </div>
 
-        <div class="space-y-1">
+        <div class="space-y-1 min-w-0">
           <label class="block text-xs font-bold text-gray-700 dark:text-gray-300">
             Pedreas (5 cifras, opc.)
           </label>
@@ -528,13 +528,13 @@ const handleSubmit = async () => {
             v-model="nationalPedreasText"
             type="text"
             placeholder="Ej: 05054, 12345"
-            class="w-full px-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 font-mono text-xs text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
+            class="w-full min-w-0 px-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 font-mono text-xs text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
           >
         </div>
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div class="space-y-1">
+        <div class="space-y-1 min-w-0">
           <label class="block text-xs font-bold text-gray-700 dark:text-gray-300">
             Fracción Especial (1-10, opc.)
           </label>
@@ -544,11 +544,11 @@ const handleSubmit = async () => {
             min="1"
             max="10"
             placeholder="Frac."
-            class="w-full px-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-amber-300 dark:border-amber-700 text-sm font-bold text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-amber-500"
+            class="w-full min-w-0 px-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-amber-300 dark:border-amber-700 text-sm font-bold text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-amber-500"
           >
         </div>
 
-        <div class="space-y-1">
+        <div class="space-y-1 min-w-0">
           <label class="block text-xs font-bold text-gray-700 dark:text-gray-300">
             Serie Especial (1-999, opc.)
           </label>
@@ -558,11 +558,11 @@ const handleSubmit = async () => {
             min="1"
             max="999"
             placeholder="Serie"
-            class="w-full px-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-amber-300 dark:border-amber-700 text-sm font-bold text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-amber-500"
+            class="w-full min-w-0 px-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-amber-300 dark:border-amber-700 text-sm font-bold text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-amber-500"
           >
         </div>
 
-        <div class="space-y-1">
+        <div class="space-y-1 min-w-0">
           <label class="block text-xs font-bold text-gray-700 dark:text-gray-300">
             Precio del décimo (€)
           </label>
@@ -571,12 +571,12 @@ const handleSubmit = async () => {
             type="text"
             inputmode="decimal"
             placeholder="6"
-            class="w-full px-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-sm font-bold text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
+            class="w-full min-w-0 px-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-sm font-bold text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
           >
         </div>
       </div>
 
-      <div class="space-y-1.5">
+      <div class="space-y-1.5 min-w-0">
         <div class="flex flex-wrap items-center justify-between gap-1">
           <label class="block text-xs font-bold text-gray-700 dark:text-gray-300">
             Reintegros adicionales (0-9)
@@ -585,7 +585,7 @@ const handleSubmit = async () => {
             La última cifra del 1º premio se incluye automáticamente.
           </span>
         </div>
-        <div class="grid grid-cols-2 gap-3 max-w-xs">
+        <div class="grid grid-cols-2 gap-3 w-full sm:max-w-xs">
           <input
             v-for="(_, idx) in nationalExtraRefunds"
             :key="`nat-ref-${idx}`"
@@ -594,13 +594,13 @@ const handleSubmit = async () => {
             min="0"
             max="9"
             :placeholder="`R${idx + 2}`"
-            class="w-full text-center px-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-cyan-300 dark:border-cyan-700 text-base font-black text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-cyan-500"
+            class="w-full min-w-0 text-center px-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-cyan-300 dark:border-cyan-700 text-base font-black text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-cyan-500"
           >
         </div>
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div class="space-y-1">
+        <div class="space-y-1 min-w-0">
           <label class="block text-xs font-bold text-gray-700 dark:text-gray-300">
             Extracciones de 4 cifras
           </label>
@@ -608,11 +608,11 @@ const handleSubmit = async () => {
             v-model="nationalExtr4Text"
             type="text"
             placeholder="Ej: 1234, 5678"
-            class="w-full px-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 font-mono text-xs text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
+            class="w-full min-w-0 px-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 font-mono text-xs text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
           >
         </div>
 
-        <div class="space-y-1">
+        <div class="space-y-1 min-w-0">
           <label class="block text-xs font-bold text-gray-700 dark:text-gray-300">
             Extracciones de 3 cifras
           </label>
@@ -620,11 +620,11 @@ const handleSubmit = async () => {
             v-model="nationalExtr3Text"
             type="text"
             placeholder="Ej: 123, 456, 789"
-            class="w-full px-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 font-mono text-xs text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
+            class="w-full min-w-0 px-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 font-mono text-xs text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
           >
         </div>
 
-        <div class="space-y-1">
+        <div class="space-y-1 min-w-0">
           <label class="block text-xs font-bold text-gray-700 dark:text-gray-300">
             Extracciones de 2 cifras
           </label>
@@ -632,7 +632,7 @@ const handleSubmit = async () => {
             v-model="nationalExtr2Text"
             type="text"
             placeholder="Ej: 12, 34, 56"
-            class="w-full px-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 font-mono text-xs text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
+            class="w-full min-w-0 px-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 font-mono text-xs text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
           >
         </div>
       </div>
@@ -640,7 +640,7 @@ const handleSubmit = async () => {
 
     <!-- Main Winning Numbers -->
     <div v-else class="p-4 rounded-2xl bg-blue-50/50 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900/50 space-y-4">
-      <div>
+      <div class="min-w-0">
         <span class="block text-xs font-bold uppercase tracking-wide text-brand-900 dark:text-brand-200">
           Combinación ganadora ({{ activeRule.numeros.cantidad }} números entre {{ activeRule.numeros.min }} y {{ activeRule.numeros.max }})
         </span>
@@ -653,14 +653,14 @@ const handleSubmit = async () => {
             :min="activeRule.numeros.min"
             :max="activeRule.numeros.max"
             :placeholder="`N${idx + 1}`"
-            class="w-full text-center px-2 py-2.5 rounded-xl bg-white dark:bg-gray-900 border border-blue-200 dark:border-blue-800 text-base font-black text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
+            class="w-full min-w-0 text-center px-2 py-2.5 rounded-xl bg-white dark:bg-gray-900 border border-blue-200 dark:border-blue-800 text-base font-black text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
           >
         </div>
       </div>
 
       <!-- Complementario & Reintegro (Primitiva / Bonoloto) -->
       <div v-if="activeRule.complementario || activeRule.reintegro" class="grid grid-cols-2 gap-4">
-        <div v-if="activeRule.complementario" class="space-y-1">
+        <div v-if="activeRule.complementario" class="space-y-1 min-w-0">
           <label class="block text-xs font-bold text-gray-700 dark:text-gray-300">
             Complementario ({{ activeRule.numeros.min }}-{{ activeRule.numeros.max }})
           </label>
@@ -670,11 +670,11 @@ const handleSubmit = async () => {
             :min="activeRule.numeros.min"
             :max="activeRule.numeros.max"
             placeholder="C"
-            class="w-full text-center px-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-amber-300 dark:border-amber-700 text-base font-black text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-amber-500"
+            class="w-full min-w-0 text-center px-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-amber-300 dark:border-amber-700 text-base font-black text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-amber-500"
           >
         </div>
 
-        <div v-if="activeRule.reintegro" class="space-y-1">
+        <div v-if="activeRule.reintegro" class="space-y-1 min-w-0">
           <label class="block text-xs font-bold text-gray-700 dark:text-gray-300">
             Reintegro (0-9)
           </label>
@@ -684,17 +684,17 @@ const handleSubmit = async () => {
             min="0"
             max="9"
             placeholder="R"
-            class="w-full text-center px-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-cyan-300 dark:border-cyan-700 text-base font-black text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-cyan-500"
+            class="w-full min-w-0 text-center px-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-cyan-300 dark:border-cyan-700 text-base font-black text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-cyan-500"
           >
         </div>
       </div>
 
       <!-- Estrellas (Euromillones) -->
-      <div v-if="activeRule.estrellas" class="space-y-1">
+      <div v-if="activeRule.estrellas" class="space-y-1 min-w-0">
         <label class="block text-xs font-bold text-gray-700 dark:text-gray-300">
           Estrellas ({{ activeRule.estrellas.cantidad }} entre {{ activeRule.estrellas.min }} y {{ activeRule.estrellas.max }})
         </label>
-        <div class="grid grid-cols-2 gap-3 max-w-xs">
+        <div class="grid grid-cols-2 gap-3 w-full sm:max-w-xs">
           <input
             v-for="(_, idx) in stars"
             :key="idx"
@@ -703,14 +703,14 @@ const handleSubmit = async () => {
             :min="activeRule.estrellas.min"
             :max="activeRule.estrellas.max"
             :placeholder="`E${idx + 1}`"
-            class="w-full text-center px-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-amber-300 dark:border-amber-700 text-base font-black text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-amber-500"
+            class="w-full min-w-0 text-center px-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-amber-300 dark:border-amber-700 text-base font-black text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-amber-500"
           >
         </div>
       </div>
     </div>
 
     <!-- Prize Table -->
-    <div class="space-y-2.5">
+    <div class="space-y-2.5 min-w-0">
       <div class="flex items-center justify-between">
         <span class="text-xs font-bold uppercase tracking-wide text-gray-700 dark:text-gray-300">
           Tabla de premios por categoría (opcional si aún no se conoce)
@@ -721,18 +721,18 @@ const handleSubmit = async () => {
         <div
           v-for="cat in prizeCategories"
           :key="cat.id"
-          class="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-800"
+          class="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-800 min-w-0"
         >
-          <span class="text-xs font-bold text-gray-800 dark:text-gray-200 shrink-0">
+          <span class="text-xs font-bold text-gray-800 dark:text-gray-200 min-w-0 flex-1 break-words">
             {{ cat.label }}
           </span>
-          <div class="relative w-32">
+          <div class="relative w-28 sm:w-32 shrink-0">
             <input
               v-model="prizeInputs[cat.id]"
               type="text"
               inputmode="decimal"
               placeholder="Sin importe"
-              class="w-full pl-2.5 pr-6 py-1.5 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-xs font-bold text-right text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
+              class="w-full min-w-0 pl-2.5 pr-6 py-1.5 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-xs font-bold text-right text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
             >
             <span class="absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-gray-400 font-bold">€</span>
           </div>
@@ -756,13 +756,14 @@ const handleSubmit = async () => {
     </UAlert>
 
     <!-- Actions -->
-    <div class="flex items-center justify-end gap-2 pt-2">
+    <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-2">
       <UButton
         v-if="initialDraw"
         type="button"
         color="neutral"
         variant="ghost"
         label="Cancelar edición"
+        class="w-full sm:w-auto justify-center"
         @click="emit('cancel')"
       />
       <UButton
@@ -771,6 +772,7 @@ const handleSubmit = async () => {
         icon="i-heroicons-check"
         :loading="isSaving"
         :label="initialDraw ? 'Actualizar Sorteo' : 'Guardar Sorteo'"
+        class="w-full sm:w-auto justify-center"
       />
     </div>
   </form>

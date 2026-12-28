@@ -154,6 +154,7 @@ const AUTO_IMPORT_KEYS = [
   'useToast',
   'useNuxtApp',
   'useRuntimeConfig',
+  'useRoute',
   'navigateTo',
   'getUiPreference',
   'setUiPreference'
@@ -165,6 +166,7 @@ export function installNuxtAutoImportMocks(
   overrides: {
     pwa?: Partial<NuxtAutoImportMocks['pwa']>
     runtimeConfig?: { public?: Record<string, unknown> }
+    route?: { path?: string }
   } = {}
 ): NuxtAutoImportMocks {
   const globalScope = globalThis as Record<string, unknown>
@@ -196,6 +198,9 @@ export function installNuxtAutoImportMocks(
       ...overrides.runtimeConfig?.public
     }
   }
+  const route = {
+    path: overrides.route?.path ?? '/'
+  }
 
   globalScope.ref = ref
   globalScope.computed = computed
@@ -205,6 +210,7 @@ export function installNuxtAutoImportMocks(
   globalScope.useToast = () => ({ add: toastAdd })
   globalScope.useNuxtApp = () => ({ $pwa: pwa })
   globalScope.useRuntimeConfig = () => runtimeConfig
+  globalScope.useRoute = () => route
   globalScope.navigateTo = navigateToMock
   globalScope.getUiPreference = getUiPreference
   globalScope.setUiPreference = setUiPreference

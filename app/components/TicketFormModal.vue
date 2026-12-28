@@ -719,18 +719,18 @@ const handleSave = async () => {
     />
 
     <Teleport to="body">
-      <div v-if="isOpen" class="fixed inset-0 z-50 flex items-stretch sm:items-center justify-center sm:p-4">
+      <div v-if="isOpen" data-swipe-lock="true" class="fixed inset-0 z-50 flex items-stretch sm:items-center justify-center sm:p-4">
         <div class="fixed inset-0 bg-gray-900/60 backdrop-blur-xs" @click="isOpen = false" />
 
-        <div class="relative z-10 w-full sm:max-w-2xl bg-white dark:bg-gray-900 sm:rounded-3xl shadow-2xl border border-gray-200 dark:border-gray-800 flex flex-col max-h-[100dvh] sm:max-h-[92vh]">
+        <div class="relative z-10 w-full max-w-full sm:max-w-2xl bg-white dark:bg-gray-900 sm:rounded-3xl shadow-2xl border border-gray-200 dark:border-gray-800 flex flex-col max-h-[100dvh] sm:max-h-[92vh] overflow-x-hidden">
           <!-- Modal Header -->
-          <div class="flex items-center justify-between p-4 sm:p-5 border-b border-gray-100 dark:border-gray-800">
-            <div class="flex items-center gap-2.5">
-              <div class="size-9 rounded-xl bg-brand-50 dark:bg-brand-950 flex items-center justify-center text-brand-600 dark:text-brand-400">
+          <div class="flex items-center justify-between gap-2 p-4 sm:p-5 border-b border-gray-100 dark:border-gray-800">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="size-9 rounded-xl bg-brand-50 dark:bg-brand-950 flex items-center justify-center text-brand-600 dark:text-brand-400 shrink-0">
                 <UIcon name="i-heroicons-ticket" class="size-5" />
               </div>
-              <div>
-                <h2 class="text-lg font-black text-gray-900 dark:text-white">
+              <div class="min-w-0">
+                <h2 class="text-lg font-black text-gray-900 dark:text-white truncate">
                   {{ isEditing ? 'Editar Boleto' : 'Registrar Nuevo Boleto' }}
                 </h2>
                 <p class="text-xs text-gray-500 dark:text-gray-400">
@@ -745,17 +745,18 @@ const handleSave = async () => {
               variant="ghost"
               size="sm"
               aria-label="Cerrar"
+              class="shrink-0"
               @click="isOpen = false"
             />
           </div>
 
           <!-- Modal Scrollable Body -->
-          <div class="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
+          <div class="flex-1 overflow-y-auto overflow-x-hidden min-w-0 p-4 sm:p-6 space-y-5">
             <!-- 1. PHOTO CAPTURE & ATTACHMENT SECTION -->
             <div class="p-4 rounded-2xl bg-brand-50/40 dark:bg-brand-950/20 border border-brand-100 dark:border-brand-900/40 space-y-3">
-              <div class="flex items-center justify-between">
+              <div class="flex flex-wrap items-center justify-between gap-2">
                 <span class="text-xs font-bold uppercase tracking-wider text-brand-900 dark:text-brand-200 flex items-center gap-1.5">
-                  <UIcon name="i-heroicons-camera" class="size-4 text-brand-600 dark:text-brand-400" />
+                  <UIcon name="i-heroicons-camera" class="size-4 text-brand-600 dark:text-brand-400 shrink-0" />
                   Foto del Boleto (Almacenamiento Local)
                 </span>
                 <span v-if="state.ticketPhoto" class="text-xs text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1">
@@ -764,11 +765,11 @@ const handleSave = async () => {
               </div>
 
               <!-- When photo is present: preview & actions -->
-              <div v-if="state.ticketPhoto" class="flex items-center gap-4">
+              <div v-if="state.ticketPhoto" class="flex flex-col min-[380px]:flex-row items-start min-[380px]:items-center gap-3 sm:gap-4 min-w-0">
                 <div class="relative size-20 rounded-xl overflow-hidden border border-gray-200 dark:border-gray-700 shadow-xs shrink-0">
                   <img :src="state.ticketPhoto" alt="Boleto" class="w-full h-full object-cover">
                 </div>
-                <div class="space-y-1.5 min-w-0">
+                <div class="space-y-1.5 min-w-0 w-full">
                   <div class="flex flex-wrap items-center gap-2">
                     <UButton
                       type="button"
@@ -799,7 +800,7 @@ const handleSave = async () => {
                       @click="removePhoto"
                     />
                   </div>
-                  <p class="text-[11px] text-gray-500 dark:text-gray-400">
+                  <p class="text-[11px] text-gray-500 dark:text-gray-400 text-justify sm:text-left">
                     Guardado seguro en tu navegador en alta calidad.
                   </p>
                 </div>
@@ -893,58 +894,58 @@ const handleSave = async () => {
                 <!-- ONLAE -->
                 <button
                   type="button"
-                  class="p-2.5 rounded-xl border text-center transition-all cursor-pointer flex flex-col items-center gap-1"
+                  class="min-w-0 p-2 sm:p-2.5 rounded-xl border text-center transition-all cursor-pointer flex flex-col items-center gap-1"
                   :class="state.organization === 'onlae'
                     ? 'bg-blue-50 dark:bg-blue-950/50 border-brand-600 text-brand-900 dark:text-brand-100 font-bold ring-2 ring-brand-500/20'
                     : 'border-gray-200 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800/50 text-gray-700 dark:text-gray-300'"
                   @click="state.organization = 'onlae'"
                 >
-                  <UIcon name="i-heroicons-building-library" class="size-5 text-blue-600" />
+                  <UIcon name="i-heroicons-building-library" class="size-5 text-blue-600 shrink-0" />
                   <span class="text-xs leading-none">ONLAE</span>
-                  <span class="text-[10px] opacity-70 leading-none">Loterías Estado</span>
+                  <span class="text-[10px] opacity-70 leading-tight break-words max-w-full">Loterías Estado</span>
                 </button>
 
                 <!-- ONCE -->
                 <button
                   type="button"
-                  class="p-2.5 rounded-xl border text-center transition-all cursor-pointer flex flex-col items-center gap-1"
+                  class="min-w-0 p-2 sm:p-2.5 rounded-xl border text-center transition-all cursor-pointer flex flex-col items-center gap-1"
                   :class="state.organization === 'once'
                     ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-600 text-emerald-900 dark:text-emerald-100 font-bold ring-2 ring-emerald-500/20'
                     : 'border-gray-200 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800/50 text-gray-700 dark:text-gray-300'"
                   @click="state.organization = 'once'"
                 >
-                  <UIcon name="i-heroicons-sparkles" class="size-5 text-emerald-600" />
+                  <UIcon name="i-heroicons-sparkles" class="size-5 text-emerald-600 shrink-0" />
                   <span class="text-xs leading-none">ONCE</span>
-                  <span class="text-[10px] opacity-70 leading-none">Cupones / Rascas</span>
+                  <span class="text-[10px] opacity-70 leading-tight break-words max-w-full">Cupones / Rascas</span>
                 </button>
 
                 <!-- OTROS -->
                 <button
                   type="button"
-                  class="p-2.5 rounded-xl border text-center transition-all cursor-pointer flex flex-col items-center gap-1"
+                  class="min-w-0 p-2 sm:p-2.5 rounded-xl border text-center transition-all cursor-pointer flex flex-col items-center gap-1"
                   :class="state.organization === 'otros'
                     ? 'bg-purple-50 dark:bg-purple-950/50 border-purple-600 text-purple-900 dark:text-purple-100 font-bold ring-2 ring-purple-500/20'
                     : 'border-gray-200 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800/50 text-gray-700 dark:text-gray-300'"
                   @click="state.organization = 'otros'"
                 >
-                  <UIcon name="i-heroicons-puzzle-piece" class="size-5 text-purple-600" />
+                  <UIcon name="i-heroicons-puzzle-piece" class="size-5 text-purple-600 shrink-0" />
                   <span class="text-xs leading-none">Otros</span>
-                  <span class="text-[10px] opacity-70 leading-none">Rifas / Catalunya</span>
+                  <span class="text-[10px] opacity-70 leading-tight break-words max-w-full">Rifas / Catalunya</span>
                 </button>
               </div>
             </div>
 
             <!-- 3. GAME SELECTOR & DRAW DATES -->
-            <div class="space-y-4">
+            <div class="space-y-4 min-w-0">
               <!-- Game Selection -->
-              <div class="space-y-1.5">
+              <div class="space-y-1.5 min-w-0">
                 <label for="ticket-game-select" class="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wide">
                   Tipo de Juego
                 </label>
                 <select
                   id="ticket-game-select"
                   v-model="state.game"
-                  class="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-sm font-semibold text-gray-900 dark:text-white focus:ring-2 focus:ring-brand-500 outline-none"
+                  class="w-full min-w-0 max-w-full min-h-11 px-3 py-2.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-sm font-semibold text-gray-900 dark:text-white focus:ring-2 focus:ring-brand-500 outline-none"
                 >
                   <option v-for="g in gamesList" :key="g.id" :value="g.id">
                     {{ g.name }}
@@ -953,7 +954,7 @@ const handleSave = async () => {
               </div>
 
               <!-- Draw Dates (Single or Multi-date) -->
-              <fieldset class="space-y-2.5 p-3.5 rounded-2xl bg-gray-50/80 dark:bg-gray-800/40 border border-gray-200 dark:border-gray-800">
+              <fieldset class="min-w-0 w-full max-w-full space-y-2.5 p-3.5 rounded-2xl bg-gray-50/80 dark:bg-gray-800/40 border border-gray-200 dark:border-gray-800">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <legend class="text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wide">
                     {{ state.drawDates.length > 1 ? `Fechas del Sorteo (${state.drawDates.length})` : 'Fecha del Sorteo' }}
@@ -980,13 +981,13 @@ const handleSave = async () => {
                 </div>
 
                 <!-- Date input + Add date action -->
-                <div class="flex items-center gap-2">
+                <div class="flex flex-col sm:flex-row sm:items-stretch gap-2 w-full min-w-0">
                   <label for="ticket-draw-date-input" class="sr-only">Seleccionar fecha de sorteo</label>
                   <input
                     id="ticket-draw-date-input"
                     :value="dateInputValue"
                     type="date"
-                    class="flex-1 min-w-0 px-3 py-2.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-sm font-semibold text-gray-900 dark:text-white focus:ring-2 focus:ring-brand-500 outline-none"
+                    class="w-full min-w-0 max-w-full sm:flex-1 min-h-11 px-3 py-2.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-sm font-semibold text-gray-900 dark:text-white focus:ring-2 focus:ring-brand-500 outline-none"
                     @input="onPrimaryDateInputChange"
                     @change="onPrimaryDateInputChange"
                   >
@@ -998,7 +999,7 @@ const handleSave = async () => {
                     variant="subtle"
                     icon="i-heroicons-plus"
                     label="Añadir fecha"
-                    class="shrink-0"
+                    class="w-full sm:w-auto justify-center min-h-11 shrink-0"
                     @click="enableMultiDateMode"
                   />
                   <UButton
@@ -1009,23 +1010,23 @@ const handleSave = async () => {
                     variant="subtle"
                     icon="i-heroicons-plus"
                     label="Añadir"
-                    class="shrink-0"
+                    class="w-full sm:w-auto justify-center min-h-11 shrink-0"
                     @click="addDrawDate()"
                   />
                 </div>
 
                 <!-- Quick upcoming draw day chips for multi-draw games -->
-                <div v-if="supportsMultiDraw && upcomingDrawOptions.length > 0" class="space-y-1">
-                  <span class="block text-[11px] font-medium text-gray-500 dark:text-gray-400">
+                <div v-if="supportsMultiDraw && upcomingDrawOptions.length > 0" class="space-y-1.5 min-w-0">
+                  <span class="block text-[11px] font-medium text-gray-500 dark:text-gray-400 text-justify sm:text-left">
                     Próximos sorteos de {{ currentGameDef.shortName }} (pulsa para marcar o desmarcar):
                   </span>
-                  <div class="flex flex-wrap gap-1.5">
+                  <div class="grid grid-cols-2 min-[420px]:grid-cols-3 sm:flex sm:flex-wrap gap-1.5 w-full">
                     <button
                       v-for="optionDate in upcomingDrawOptions"
                       :key="`opt-${optionDate}`"
                       type="button"
                       :aria-pressed="state.drawDates.includes(optionDate)"
-                      class="px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer"
+                      class="min-w-0 px-2.5 py-1.5 sm:py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer text-center"
                       :class="state.drawDates.includes(optionDate)
                         ? 'bg-brand-600 text-white border-brand-600 shadow-xs'
                         : 'bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800'"
@@ -1059,7 +1060,7 @@ const handleSave = async () => {
             </div>
 
             <!-- 4. TITLE / DESCRIPTION -->
-            <div class="space-y-1.5">
+            <div class="space-y-1.5 min-w-0">
               <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wide">
                 Título o Identificador
               </label>
@@ -1067,12 +1068,12 @@ const handleSave = async () => {
                 v-model="state.title"
                 type="text"
                 placeholder="Ej. Euromillones 2 apuestas, Décimo Navidad 84920..."
-                class="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-sm text-gray-900 dark:text-white focus:ring-2 focus:ring-brand-500 outline-none"
+                class="w-full min-w-0 px-3 py-2.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-sm text-gray-900 dark:text-white focus:ring-2 focus:ring-brand-500 outline-none"
               />
             </div>
 
             <!-- 5. PLAYED NUMBERS & COMBINATIONS -->
-            <div class="space-y-2">
+            <div class="space-y-2 min-w-0">
               <label for="ticket-numbers-input" class="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wide">
                 {{ state.game === 'nacional' ? 'Número de Décimo (5 cifras) · Fracción y Serie' : 'Combinación / Números Jugados (Opcional)' }}
               </label>
@@ -1081,9 +1082,9 @@ const handleSave = async () => {
                 v-model="state.numbers"
                 :rows="state.numbers.includes('\n') ? Math.min(6, state.numbers.split('\n').length) : 2"
                 :placeholder="state.game === 'nacional' ? 'Ej: 54201 Fracción 3 Serie 2' : 'Ej: 04 15 23 38 42 (R: 5) o Número 74821 Serie 04 Frac 2'"
-                class="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-sm font-mono text-gray-900 dark:text-white focus:ring-2 focus:ring-brand-500 outline-none [field-sizing:content] min-h-[2.75rem] max-h-40 resize-y"
+                class="w-full min-w-0 px-3 py-2.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-sm font-mono text-gray-900 dark:text-white focus:ring-2 focus:ring-brand-500 outline-none [field-sizing:content] min-h-[2.75rem] max-h-40 resize-y"
               />
-              <div class="flex items-center justify-between pt-1">
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
                 <USwitch
                   v-model="state.verified"
                   label="Números y fecha verificados manualmente"
@@ -1095,7 +1096,7 @@ const handleSave = async () => {
             </div>
 
             <!-- 6. GASTO (COST) & APUESTAS -->
-            <div class="space-y-2">
+            <div class="space-y-2 min-w-0">
               <div v-if="state.game === 'nacional'" class="flex flex-wrap items-center gap-1.5">
                 <span class="text-[11px] font-bold text-gray-500 dark:text-gray-400 mr-1">
                   Importe habitual:
@@ -1111,8 +1112,8 @@ const handleSave = async () => {
                 </button>
               </div>
 
-              <div class="grid grid-cols-2 gap-4">
-                <div class="space-y-1.5">
+              <div class="grid grid-cols-1 min-[360px]:grid-cols-2 gap-3 sm:gap-4">
+                <div class="space-y-1.5 min-w-0">
                   <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wide">
                     Gasto (€)
                   </label>
@@ -1122,13 +1123,13 @@ const handleSave = async () => {
                       type="text"
                       inputmode="decimal"
                       placeholder="1.00"
-                      class="w-full pl-3 pr-8 py-2.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-base font-black text-gray-900 dark:text-white focus:ring-2 focus:ring-brand-500 outline-none"
+                      class="w-full min-w-0 pl-3 pr-8 py-2.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-base font-black text-gray-900 dark:text-white focus:ring-2 focus:ring-brand-500 outline-none"
                     >
                     <span class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 font-bold">€</span>
                   </div>
                 </div>
 
-                <div class="space-y-1.5">
+                <div class="space-y-1.5 min-w-0">
                   <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wide">
                     {{ state.game === 'nacional' ? 'Nº Décimos' : 'Nº Apuestas' }}
                   </label>
@@ -1137,7 +1138,7 @@ const handleSave = async () => {
                     type="number"
                     min="1"
                     max="100"
-                    class="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-base font-semibold text-gray-900 dark:text-white focus:ring-2 focus:ring-brand-500 outline-none"
+                    class="w-full min-w-0 px-3 py-2.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-base font-semibold text-gray-900 dark:text-white focus:ring-2 focus:ring-brand-500 outline-none"
                   >
                 </div>
               </div>
@@ -1248,7 +1249,7 @@ const handleSave = async () => {
                         {{ state.shared ? 'Compartido' : 'Privado (solo este dispositivo)' }}
                       </span>
                     </div>
-                    <p class="text-[11px] text-gray-500 dark:text-gray-400 mt-1 leading-relaxed">
+                    <p class="text-[11px] text-gray-500 dark:text-gray-400 mt-1 leading-relaxed text-justify sm:text-left">
                       Solo los boletos marcados como compartidos se sincronizan con otros usuarios; los demás permanecen privados en este dispositivo.
                     </p>
                   </div>

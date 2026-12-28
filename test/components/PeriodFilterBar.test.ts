@@ -73,6 +73,12 @@ describe('PeriodFilterBar.vue', () => {
       endDate: '2026-11-20'
     })
     await wrapper.setProps({ modelValue: updates.at(-1)?.[0] })
-    expect(wrapper.findAll('input[type="date"]')).toHaveLength(2)
+    const dateInputs = wrapper.findAll('input[type="date"]')
+    expect(dateInputs).toHaveLength(2)
+    for (const input of dateInputs) {
+      expect(input.classes()).toContain('w-full')
+      expect(input.classes()).toContain('min-w-0')
+      expect(input.classes()).toContain('max-w-full')
+    }
   })
 })

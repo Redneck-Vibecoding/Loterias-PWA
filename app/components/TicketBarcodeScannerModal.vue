@@ -190,7 +190,7 @@ const onImageSelected = async (event: Event) => {
     >
 
     <Teleport to="body">
-      <div v-if="isOpen" class="fixed inset-0 z-[60] flex items-stretch sm:items-center justify-center sm:p-4">
+      <div v-if="isOpen" data-swipe-lock="true" class="fixed inset-0 z-[60] flex items-stretch sm:items-center justify-center sm:p-4">
         <div class="fixed inset-0 bg-gray-900/75 backdrop-blur-xs" @click="isOpen = false" />
 
         <div

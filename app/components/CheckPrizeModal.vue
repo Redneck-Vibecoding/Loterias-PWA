@@ -62,7 +62,7 @@ const handleSave = () => {
 
 <template>
   <Teleport to="body">
-    <div v-if="isOpen && ticket" class="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div v-if="isOpen && ticket" data-swipe-lock="true" class="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div class="fixed inset-0 bg-gray-900/60 backdrop-blur-xs" @click="isOpen = false" />
 
       <div class="relative z-10 w-full max-w-md rounded-3xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 shadow-xl space-y-5">

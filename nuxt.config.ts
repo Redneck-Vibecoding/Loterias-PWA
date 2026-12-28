@@ -132,6 +132,10 @@ export default defineNuxtConfig({
         { rel: 'manifest', href: baseURL + 'manifest.webmanifest' }
       ],
       meta: [
+        {
+          name: 'viewport',
+          content: 'width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover'
+        },
         { name: 'theme-color', content: '#1d4ed8' },
         { name: 'msapplication-square70x70logo', content: baseURL + 'mstile-icon-128.png' },
         { name: 'msapplication-square150x150logo', content: baseURL + 'mstile-icon-270.png' },

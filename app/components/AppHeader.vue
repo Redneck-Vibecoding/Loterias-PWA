@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { APP_NAV_TABS } from '~/utils/navigationTabs'
+
 const colorMode = useColorMode()
 
 const isDark = computed({
@@ -12,19 +14,13 @@ const isDark = computed({
   }
 })
 
-const links = [
-  { label: 'Inicio', to: '/' },
-  { label: 'Boletos', to: '/tickets' },
-  { label: 'Sorteos', to: '/sorteos' },
-  { label: 'Estadísticas', to: '/statistics' },
-  { label: 'Ajustes', to: '/settings' }
-]
+const links = APP_NAV_TABS
 </script>
 
 <template>
-  <header class="bg-white/95 dark:bg-gray-900/95 backdrop-blur-md border-b border-gray-200 dark:border-gray-800 sticky top-0 z-40 transition-colors">
-    <div class="container mx-auto px-4 h-16 flex items-center justify-between">
-      <div class="flex items-center gap-8">
+  <header class="w-full max-w-full bg-white/95 dark:bg-gray-900/95 backdrop-blur-md border-b border-gray-200 dark:border-gray-800 sticky top-0 z-40 transition-colors">
+    <div class="container mx-auto px-3 sm:px-4 h-16 flex items-center justify-between gap-2 min-w-0">
+      <div class="flex items-center gap-4 md:gap-8 min-w-0">
         <NuxtLink to="/" class="flex items-center gap-3 hover:opacity-95 transition-opacity">
           <SiteLogo class="w-9 h-9" />
           <div class="flex items-center gap-2">

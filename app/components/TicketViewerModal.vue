@@ -47,7 +47,7 @@ const handleDownload = () => {
 
 <template>
   <Teleport to="body">
-    <div v-if="isOpen && safeSrc" class="fixed inset-0 z-[70] flex flex-col items-center justify-center p-2 sm:p-4 bg-gray-950/90 backdrop-blur-md">
+    <div v-if="isOpen && safeSrc" data-swipe-lock="true" class="fixed inset-0 z-[70] flex flex-col items-center justify-center p-2 sm:p-4 bg-gray-950/90 backdrop-blur-md">
       <!-- Top Action Bar -->
       <div class="w-full max-w-4xl flex items-center justify-between p-3 text-white">
         <div class="flex items-center gap-2">
