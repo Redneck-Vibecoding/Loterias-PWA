@@ -1,3 +1,10 @@
+# [1.10.0](https://github.com/Redneck-Vibecoding/Loterias-PWA/compare/v1.9.0...v1.10.0) (2026-12-28)
+
+
+### Features
+
+* **sync:** add startup Google Drive reconnect modal and home sync button ([02449c5](https://github.com/Redneck-Vibecoding/Loterias-PWA/commit/02449c521b9ecee17f0646825aa0f7702294f406))
+
 # [1.9.0](https://github.com/Redneck-Vibecoding/Loterias-PWA/compare/v1.8.5...v1.9.0) (2026-12-28)
 
 
