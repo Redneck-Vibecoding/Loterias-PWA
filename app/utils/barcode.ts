@@ -3,6 +3,11 @@ import { setZXingModuleOverrides as setVueQrcodeReaderZXingModuleOverrides } fro
 import zxingReaderWasmUrl from 'zxing-wasm/reader/zxing_reader.wasm?url'
 import type { LotteryOrganization } from '~/utils/lotteryGames'
 import { parseLotteryTicketText } from '~/utils/lotteryOcr'
+import {
+  parseNacionalBarcode20,
+  parseSelaeQrPayload,
+  type DecodeSelaeOptions
+} from '~/utils/selaeCodes'
 
 export const SUPPORTED_BARCODE_FORMATS: BarcodeFormat[] = [
   'code_128',
@@ -75,6 +80,21 @@ const collectUniqueBarcodes = (
   }
 
   return results
+}
+
+const getBarcodeRichnessScore = (code: ScannedBarcode): number => {
+  const parsed = parseLotteryBarcode(code.rawValue, code.format)
+  const hasStructuredData = Boolean(parsed.game || parsed.numbers)
+  if (!hasStructuredData) return 0
+  return code.format.toLowerCase() === 'qr_code' ? 2 : 1
+}
+
+const prioritizeBarcodes = (codes: ScannedBarcode[]): ScannedBarcode[] => {
+  if (codes.length <= 1) return codes
+  return codes
+    .map((code, index) => ({ code, index, score: getBarcodeRichnessScore(code) }))
+    .sort((a, b) => (b.score - a.score) || (a.index - b.index))
+    .map(entry => entry.code)
 }
 
 const canUseCanvasFallbacks = (): boolean =>
@@ -223,7 +243,7 @@ export async function detectBarcodesFromImage(source: string | Blob): Promise<Sc
     : source
 
   const detector = new BarcodeDetector({ formats: SUPPORTED_BARCODE_FORMATS })
-  const direct = collectUniqueBarcodes(await detector.detect(blob))
+  const direct = prioritizeBarcodes(collectUniqueBarcodes(await detector.detect(blob)))
   if (direct.length > 0 || !canUseCanvasFallbacks()) {
     return direct
   }
@@ -232,7 +252,7 @@ export async function detectBarcodesFromImage(source: string | Blob): Promise<Sc
     const img = await loadImageFromBlob(blob)
     const fallbackCanvases = buildFallbackCanvases(img)
     for (const canvas of fallbackCanvases) {
-      const detected = collectUniqueBarcodes(await detector.detect(canvas))
+      const detected = prioritizeBarcodes(collectUniqueBarcodes(await detector.detect(canvas)))
       if (detected.length > 0) {
         return detected
       }
@@ -291,10 +311,15 @@ const GAME_KEYWORDS = [
 ]
 
 /**
- * Interprets a scanned barcode or QR payload without fabricating unverified ticket fields
- * when the underlying encoding is opaque (e.g., encrypted SELAE QR or 1D control numbers).
+ * Interprets a scanned barcode or QR payload locally. Decodes official SELAE QR
+ * payloads and 20-digit Lotería Nacional 1D barcodes when valid, without fabricating
+ * unverified ticket fields for opaque encodings (e.g., encrypted tokens or ONCE IDs).
  */
-export function parseLotteryBarcode(rawValue: string, format?: string): ParsedBarcodeData {
+export function parseLotteryBarcode(
+  rawValue: string,
+  format?: string,
+  options?: DecodeSelaeOptions
+): ParsedBarcodeData {
   const trimmed = rawValue.trim()
   const barcodeFormat = (format || 'unknown').trim() || 'unknown'
 
@@ -303,6 +328,42 @@ export function parseLotteryBarcode(rawValue: string, format?: string): ParsedBa
       barcode: '',
       barcodeFormat,
       summary: 'Código vacío'
+    }
+  }
+
+  const selaeQr = parseSelaeQrPayload(trimmed, options)
+  if (selaeQr) {
+    return {
+      barcode: trimmed,
+      barcodeFormat,
+      organization: selaeQr.organization,
+      game: selaeQr.game,
+      gameName: selaeQr.gameName,
+      title: selaeQr.title,
+      drawDate: selaeQr.drawDate,
+      drawDates: selaeQr.drawDates,
+      cost: selaeQr.cost,
+      betsCount: selaeQr.betsCount,
+      numbers: selaeQr.numbers,
+      summary: selaeQr.summary
+    }
+  }
+
+  const nacional20 = parseNacionalBarcode20(trimmed, options)
+  if (nacional20) {
+    return {
+      barcode: trimmed,
+      barcodeFormat,
+      organization: nacional20.organization,
+      game: nacional20.game,
+      gameName: nacional20.gameName,
+      title: nacional20.title,
+      drawDate: nacional20.drawDate,
+      drawDates: nacional20.drawDates,
+      cost: nacional20.cost,
+      betsCount: nacional20.betsCount,
+      numbers: nacional20.numbers,
+      summary: nacional20.summary
     }
   }
 

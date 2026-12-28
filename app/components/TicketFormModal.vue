@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { v4 as uuidv4 } from 'uuid'
-import type { LotteryTicket } from '~/stores/lottery'
+import { useLotteryStore, type LotteryTicket } from '~/stores/lottery'
+import { useSorteosStore } from '~/stores/sorteos'
 import type { LotteryOrganization, LotteryStatus } from '~/utils/lotteryGames'
 import {
   getGamesByOrganization,
@@ -12,8 +14,11 @@ import {
   detectBarcodesFromImage,
   formatBarcodeTypeLabel,
   parseLotteryBarcode,
+  type ParsedBarcodeData,
   type ScannedBarcode
 } from '~/utils/barcode'
+import { loadSelaeResultsFeed } from '~/utils/comprobacion/fuente'
+import type { NacionalDrawLookupEntry } from '~/utils/selaeCodes'
 import { parseLotteryTicketText } from '~/utils/lotteryOcr'
 import { recognizeTicketImage } from '~/utils/ocr'
 import {
@@ -35,6 +40,7 @@ const emit = defineEmits<{
 
 const isOpen = defineModel<boolean>('open', { default: false })
 const lotteryStore = useLotteryStore()
+const sorteosStore = useSorteosStore()
 const toast = useToast()
 
 const isEditing = computed(() => Boolean(props.initialData?.id))
@@ -300,11 +306,52 @@ watch(() => props.initialData, async (t) => {
   }
 }, { immediate: true })
 
-watch(isOpen, (open) => {
-  if (open && !props.initialData) {
-    resetForm()
+const getKnownNacionalDraws = (): NacionalDrawLookupEntry[] =>
+  sorteosStore.lista
+    .filter(s => s.juego === 'nacional')
+    .map(s => ({
+      fecha: s.fecha,
+      idSorteoSelae: sorteosStore.officialExtrasById[s.id]?.idSorteoSelae,
+      precioDecimo: s.nacional?.precioDecimo
+    }))
+
+const ensureOfficialDrawsLoaded = async (): Promise<void> => {
+  if (Object.keys(sorteosStore.officialExtrasById).length > 0 || sorteosStore.isSyncingOfficial) {
+    return
   }
-})
+  try {
+    await sorteosStore.cargar()
+    const feed = await loadSelaeResultsFeed()
+    sorteosStore.officialExtrasById = feed.extrasById
+    for (const draw of feed.draws) {
+      if (draw.juego !== 'nacional') continue
+      const existing = sorteosStore.buscar(draw.juego, draw.fecha)
+      if (existing && existing.origen === 'manual') continue
+      await sorteosStore.guardar({
+        juego: draw.juego,
+        fecha: draw.fecha,
+        numeros: draw.numeros,
+        complementario: draw.complementario,
+        reintegro: draw.reintegro,
+        estrellas: draw.estrellas,
+        nacional: draw.nacional,
+        premios: draw.premios,
+        origen: 'remoto'
+      })
+    }
+  } catch {
+    // Ignore offline/network errors; barcode decoder works without draw metadata.
+  }
+}
+
+watch(isOpen, (open) => {
+  if (open) {
+    if (!props.initialData) {
+      resetForm()
+    }
+    void ensureOfficialDrawsLoaded()
+  }
+}, { immediate: true })
 
 // Photo Handling
 const openCamera = () => {
@@ -334,8 +381,10 @@ const onFileSelected = async (event: Event) => {
   }
 }
 
-const applyScannedBarcode = (scanned: ScannedBarcode, showToast: boolean = true) => {
-  const parsed = parseLotteryBarcode(scanned.rawValue, scanned.format)
+const applyScannedBarcode = (scanned: ScannedBarcode, showToast: boolean = true): ParsedBarcodeData => {
+  const parsed = parseLotteryBarcode(scanned.rawValue, scanned.format, {
+    knownNacionalDraws: getKnownNacionalDraws()
+  })
   state.barcode = parsed.barcode
   state.barcodeFormat = parsed.barcodeFormat
 
@@ -348,6 +397,7 @@ const applyScannedBarcode = (scanned: ScannedBarcode, showToast: boolean = true)
     })
   }
 
+  const prevGameDef = getGameById(state.game)
   isApplyingAutoFill.value = true
   if (parsed.game || parsed.numbers) {
     state.ocrExtracted = true
@@ -367,9 +417,15 @@ const applyScannedBarcode = (scanned: ScannedBarcode, showToast: boolean = true)
     dateInputValue.value = parsed.drawDate
     multiDateMode.value = false
   }
-  if (parsed.cost) {
+  if (parsed.cost !== undefined && parsed.cost > 0) {
     state.cost = parsed.cost
     costInput.value = parsed.cost.toFixed(2)
+  } else if (parsed.game && !isEditing.value) {
+    if (state.cost === prevGameDef.defaultCost || costInput.value === prevGameDef.defaultCost.toFixed(2)) {
+      const nextDefault = getGameById(parsed.game).defaultCost
+      state.cost = nextDefault
+      costInput.value = nextDefault.toFixed(2)
+    }
   }
   if (parsed.numbers) state.numbers = parsed.numbers
   if (parsed.betsCount) state.betsCount = parsed.betsCount
@@ -384,6 +440,8 @@ const applyScannedBarcode = (scanned: ScannedBarcode, showToast: boolean = true)
       color: 'success'
     })
   }
+
+  return parsed
 }
 
 const onBarcodeDetected = (scanned: ScannedBarcode) => {
@@ -406,10 +464,20 @@ const runOcrAnalysis = async (source: Blob | string) => {
       detectBarcodesFromImage(source)
     ])
 
+    const lookupOptions = { knownNacionalDraws: getKnownNacionalDraws() }
+    const existingBarcodeData = state.barcode
+      ? parseLotteryBarcode(state.barcode, state.barcodeFormat, lookupOptions)
+      : null
+
     const barcodeFound = barcodeSettled.status === 'fulfilled' && barcodeSettled.value.length > 0
-    if (barcodeFound && !state.barcode) {
+    if (barcodeFound && (!state.barcode || (!existingBarcodeData?.game && !existingBarcodeData?.numbers))) {
       applyScannedBarcode(barcodeSettled.value[0]!, false)
     }
+
+    const activeBarcodeData = state.barcode
+      ? parseLotteryBarcode(state.barcode, state.barcodeFormat, lookupOptions)
+      : null
+    const hasStructuredBarcode = Boolean(activeBarcodeData?.game || activeBarcodeData?.numbers)
 
     const ocrText = ocrSettled.status === 'fulfilled' ? ocrSettled.value : ''
     lastOcrRawText.value = ocrText.trim()
@@ -419,26 +487,40 @@ const runOcrAnalysis = async (source: Blob | string) => {
       const detectedSummary: string[] = []
 
       isApplyingAutoFill.value = true
+      const willApplyGame = parsed.detectedGame && !activeBarcodeData?.game
+      const willApplyDrawDate = parsed.detectedDrawDate
+        && parsed.drawDates.length > 0
+        && !(activeBarcodeData?.drawDates?.length || activeBarcodeData?.drawDate)
+      const willApplyCost = parsed.detectedCost
+        && parsed.cost !== undefined
+        && activeBarcodeData?.cost === undefined
+      const willApplyNumbers = parsed.detectedNumbers
+        && Boolean(parsed.numbers)
+        && !activeBarcodeData?.numbers
+      const willApplyBetsCount = parsed.detectedBetsCount
+        && Boolean(parsed.betsCount)
+        && activeBarcodeData?.betsCount === undefined
+
       const anyFieldDetected =
-        parsed.detectedGame
-        || parsed.detectedDrawDate
-        || parsed.detectedCost
-        || parsed.detectedNumbers
-        || parsed.detectedBetsCount
+        willApplyGame
+        || willApplyDrawDate
+        || willApplyCost
+        || willApplyNumbers
+        || willApplyBetsCount
 
       if (anyFieldDetected) {
         state.ocrExtracted = true
         state.verified = false
       }
 
-      if (parsed.detectedGame) {
+      if (willApplyGame) {
         state.organization = parsed.organization
         state.game = parsed.game
         state.gameName = parsed.gameName
         state.title = parsed.title
         detectedSummary.push(parsed.gameName)
       }
-      if (parsed.detectedDrawDate && parsed.drawDates.length > 0) {
+      if (willApplyDrawDate) {
         state.drawDates = [...parsed.drawDates]
         syncPrimaryDrawDate()
         dateInputValue.value = state.drawDate
@@ -448,22 +530,29 @@ const runOcrAnalysis = async (source: Blob | string) => {
             : parsed.drawDates[0]!
         )
       }
-      if (parsed.detectedCost && parsed.cost !== undefined) {
+      if (willApplyCost && parsed.cost !== undefined) {
         state.cost = parsed.cost
         costInput.value = parsed.cost.toFixed(2)
         detectedSummary.push(`${parsed.cost.toFixed(2)} €`)
       }
-      if (parsed.detectedNumbers && parsed.numbers) {
+      if (willApplyNumbers && parsed.numbers) {
         state.numbers = parsed.numbers
         detectedSummary.push('números')
       }
-      if (parsed.detectedBetsCount && parsed.betsCount) {
+      if (willApplyBetsCount && parsed.betsCount) {
         state.betsCount = parsed.betsCount
       }
       await nextTick()
       isApplyingAutoFill.value = false
 
-      if (detectedSummary.length > 0) {
+      if (barcodeFound && hasStructuredBarcode && activeBarcodeData) {
+        const extra = detectedSummary.length > 0 ? ` · OCR: ${detectedSummary.join(' · ')}` : ''
+        toast.add({
+          title: 'Código detectado en la imagen',
+          description: `${activeBarcodeData.summary}${extra}`,
+          color: 'success'
+        })
+      } else if (detectedSummary.length > 0) {
         toast.add({
           title: 'Boleto reconocido',
           description: `Detectado: ${detectedSummary.join(' · ')}. Revisa los datos antes de confirmar.`,
@@ -472,7 +561,7 @@ const runOcrAnalysis = async (source: Blob | string) => {
       } else if (barcodeFound) {
         toast.add({
           title: 'Código detectado en la imagen',
-          description: parseLotteryBarcode(barcodeSettled.value[0]!.rawValue, barcodeSettled.value[0]!.format).summary,
+          description: parseLotteryBarcode(barcodeSettled.value[0]!.rawValue, barcodeSettled.value[0]!.format, lookupOptions).summary,
           color: 'success'
         })
       } else {
@@ -485,7 +574,7 @@ const runOcrAnalysis = async (source: Blob | string) => {
     } else if (barcodeFound) {
       toast.add({
         title: 'Código detectado en la imagen',
-        description: parseLotteryBarcode(barcodeSettled.value[0]!.rawValue, barcodeSettled.value[0]!.format).summary,
+        description: (activeBarcodeData ?? parseLotteryBarcode(barcodeSettled.value[0]!.rawValue, barcodeSettled.value[0]!.format, lookupOptions)).summary,
         color: 'success'
       })
     } else if (ocrSettled.status === 'rejected') {
@@ -984,22 +1073,23 @@ const handleSave = async () => {
 
             <!-- 5. PLAYED NUMBERS & COMBINATIONS -->
             <div class="space-y-2">
-              <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wide">
+              <label for="ticket-numbers-input" class="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wide">
                 {{ state.game === 'nacional' ? 'Número de Décimo (5 cifras) · Fracción y Serie' : 'Combinación / Números Jugados (Opcional)' }}
               </label>
-              <input
+              <textarea
+                id="ticket-numbers-input"
                 v-model="state.numbers"
-                type="text"
+                :rows="state.numbers.includes('\n') ? Math.min(6, state.numbers.split('\n').length) : 2"
                 :placeholder="state.game === 'nacional' ? 'Ej: 54201 Fracción 3 Serie 2' : 'Ej: 04 15 23 38 42 (R: 5) o Número 74821 Serie 04 Frac 2'"
-                class="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-sm font-mono text-gray-900 dark:text-white focus:ring-2 focus:ring-brand-500 outline-none"
-              >
+                class="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-sm font-mono text-gray-900 dark:text-white focus:ring-2 focus:ring-brand-500 outline-none [field-sizing:content] min-h-[2.75rem] max-h-40 resize-y"
+              />
               <div class="flex items-center justify-between pt-1">
                 <USwitch
                   v-model="state.verified"
                   label="Números y fecha verificados manualmente"
                 />
                 <span v-if="state.ocrExtracted && !state.verified" class="text-[11px] font-semibold text-amber-600 dark:text-amber-400">
-                  Pendiente de revisar (OCR)
+                  {{ lastOcrRawText ? 'Pendiente de revisar (OCR)' : 'Extraído del código · revisar' }}
                 </span>
               </div>
             </div>
@@ -1011,7 +1101,7 @@ const handleSave = async () => {
                   Importe habitual:
                 </span>
                 <button
-                  v-for="preset in [{ label: 'Jueves 3 €', price: 3 }, { label: 'Sábado 6 €', price: 6 }, { label: 'Especial 12 €', price: 12 }, { label: 'Extra 15 €', price: 15 }]"
+                  v-for="preset in [{ label: 'Jueves 3 €', price: 3 }, { label: 'Sábado 6 €', price: 6 }, { label: 'Especial 12 €', price: 12 }, { label: 'Extra 15 €', price: 15 }, { label: 'Navidad/Niño 20 €', price: 20 }]"
                   :key="preset.price"
                   type="button"
                   class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-blue-50 dark:bg-blue-950/50 text-brand-700 dark:text-brand-300 border border-blue-200 dark:border-blue-800 hover:bg-blue-100 dark:hover:bg-blue-900/60 transition-colors cursor-pointer"

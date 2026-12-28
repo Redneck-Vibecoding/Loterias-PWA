@@ -86,6 +86,34 @@ describe('parseLotteryBarcode', () => {
     expect(parsed.barcode).toBe('04215')
   })
 
+  it('decodes full SELAE QR payloads with A= header and S= schedule', () => {
+    const parsed = parseLotteryBarcode(
+      'A=9876543210;P=1;S=13202NOV26:3;W=1;.1=010304082728.2=010506134749;R=8;J=1234567;',
+      'qr_code'
+    )
+    expect(parsed.organization).toBe('onlae')
+    expect(parsed.game).toBe('primitiva')
+    expect(parsed.drawDate).toBe('2026-11-02')
+    expect(parsed.drawDates).toEqual(['2026-11-02', '2026-11-05', '2026-11-07'])
+    expect(parsed.betsCount).toBe(2)
+    expect(parsed.cost).toBe(9)
+    expect(parsed.numbers).toBe('01 03 04 08 27 28\n01 05 06 13 47 49 (R: 8), Joker: 1234567')
+  })
+
+  it('decodes valid 20-digit Lotería Nacional barcode with optional known draw lookup', () => {
+    const parsed = parseLotteryBarcode('11026031450042151234', 'code_128', {
+      referenceYear: 2026,
+      knownNacionalDraws: [
+        { fecha: '2026-12-22', idSorteoSelae: '1332409102', precioDecimo: 20 }
+      ]
+    })
+    expect(parsed.organization).toBe('onlae')
+    expect(parsed.game).toBe('nacional')
+    expect(parsed.drawDate).toBe('2026-12-22')
+    expect(parsed.cost).toBe(20)
+    expect(parsed.numbers).toBe('04215 Frac. 3 Serie 145')
+  })
+
   it('handles blank strings safely', () => {
     const parsed = parseLotteryBarcode('   ', 'qr_code')
     expect(parsed.barcode).toBe('')
@@ -118,6 +146,22 @@ describe('detectBarcodesFromImage', () => {
     expect(results).toEqual([
       { rawValue: '84123456789012345678', format: 'code_128' },
       { rawValue: 'A=123;P=456', format: 'qr_code' }
+    ])
+  })
+
+  it('ranks a decodable SELAE QR ahead of an opaque 1D barcode', async () => {
+    const selaeQr = 'P=4;S=04508NOV26:1;W=0;.1=2328404854:06;'
+    detectMock.mockResolvedValue([
+      { rawValue: '84123456789012345678', format: 'code_128' },
+      { rawValue: selaeQr, format: 'qr_code' }
+    ])
+
+    const blob = new Blob(['receipt-image'], { type: 'image/png' })
+    const results = await detectBarcodesFromImage(blob)
+
+    expect(results).toEqual([
+      { rawValue: selaeQr, format: 'qr_code' },
+      { rawValue: '84123456789012345678', format: 'code_128' }
     ])
   })
 
