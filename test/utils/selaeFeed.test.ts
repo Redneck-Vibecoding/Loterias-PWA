@@ -970,7 +970,8 @@ describe('Navidad and El Niño parsing, pedrea helpers, and merge preservation',
         <tr><td>5.054</td><td>P</td><td>1.000€</td></tr>
         <tr><td>5.076</td><td>T</td><td>1.200€</td></tr>
         <tr><td>5.006</td><td>T</td><td>200€</td></tr>
-        <tr><td>11.076</td><td>G</td><td>4.000.000€</td></tr>
+        <tr><td class="n">11.073</td><td>PC</td><td class="p">2.000&#x20AC;</td></tr>
+        <tr class="p1"><td colspan="3"><b class="n">11.076</b><br>1er. Premio<br><b class="p">4.000.000&#x20AC;</b></td></tr>
       </table>
     `
     const rows = parseRtveNavidadBlockHtml(blockHtml)
@@ -978,7 +979,8 @@ describe('Navidad and El Niño parsing, pedrea helpers, and merge preservation',
       { numero: '05054', flag: 'P', seriesAmount: 1000 },
       { numero: '05076', flag: 'T', seriesAmount: 1200 },
       { numero: '05006', flag: 'T', seriesAmount: 200 },
-      { numero: '11076', flag: 'G', seriesAmount: 4000000 }
+      { numero: '11073', flag: 'PC', seriesAmount: 2000 },
+      { numero: '11076', flag: 'MAJOR', seriesAmount: 4000000 }
     ])
 
     const draw = {

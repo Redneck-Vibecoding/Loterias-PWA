@@ -1797,7 +1797,23 @@ export function parseRtveNavidadBlockHtml(html) {
   const seen = new Set()
 
   for (const rowMatch of html.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)) {
-    const cells = [...rowMatch[1].matchAll(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/gi)]
+    const inner = rowMatch[1]
+    const majorNumMatch = inner.match(/<b[^>]*\bclass=["'][^"']*\bn\b[^"']*["'][^>]*>([\s\S]*?)<\/b>/i)
+    const majorPrizeMatch = inner.match(/<b[^>]*\bclass=["'][^"']*\bp\b[^"']*["'][^>]*>([\s\S]*?)<\/b>/i)
+    if (majorNumMatch && majorPrizeMatch) {
+      const numRaw = decodeHtmlEntities(majorNumMatch[1]).replace(/[.\s]/g, '')
+      const seriesAmount = parseSpanishDecimal(decodeHtmlEntities(majorPrizeMatch[1]))
+      if (/^\d{1,5}$/.test(numRaw) && seriesAmount !== null && seriesAmount > 0) {
+        const numero = numRaw.padStart(5, '0')
+        if (!seen.has(numero)) {
+          seen.add(numero)
+          rows.push({ numero, flag: 'MAJOR', seriesAmount })
+        }
+      }
+      continue
+    }
+
+    const cells = [...inner.matchAll(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/gi)]
       .map(cell => decodeHtmlEntities(cell[1]))
     if (cells.length < 3) continue
 
@@ -1888,7 +1904,7 @@ async function fetchRtveNavidadPedreas(draw, blockBaseUrl, options = {}) {
       if (exactMajor.has(row.numero)) continue
       const expected = computeExpectedNavidadNonPedreaPrize(row.numero, draw)
       const perDecimo = Math.round(row.seriesAmount / 10)
-      if (row.flag === 'P' || (perDecimo - expected) >= 100) {
+      if ((/^[A-Z]+$/.test(row.flag) && row.flag.includes('P')) || (perDecimo - expected) >= 100) {
         pedreasSet.add(row.numero)
       }
     }
