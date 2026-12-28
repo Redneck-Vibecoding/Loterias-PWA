@@ -1,3 +1,10 @@
+# [1.13.0](https://github.com/Redneck-Vibecoding/Loterias-PWA/compare/v1.12.0...v1.13.0) (2026-12-28)
+
+
+### Features
+
+* **ui:** implement native horizontal CSS scroll-snap tab pager on mobile ([dee5d20](https://github.com/Redneck-Vibecoding/Loterias-PWA/commit/dee5d20afe78444ced54f483b8ba8ab943b20891))
+
 # [1.12.0](https://github.com/Redneck-Vibecoding/Loterias-PWA/compare/v1.11.0...v1.12.0) (2026-12-28)
 
 
