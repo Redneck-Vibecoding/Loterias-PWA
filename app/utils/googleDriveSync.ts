@@ -1004,3 +1004,29 @@ export const shareDriveFileWithEmail = async (
     ...data
   })
 }
+
+export const formatSharedSyncSummary = (
+  summary: Pick<
+    SharedSyncSummary,
+    'pulledCount' | 'pushedCount' | 'deletedLocalCount' | 'deletedRemoteCount' | 'skippedLargePhotos'
+  >
+): { title: string, description: string } => {
+  const parts: string[] = []
+  if (summary.pulledCount > 0) parts.push(`+${summary.pulledCount} recibidos`)
+  if (summary.pushedCount > 0) parts.push(`↑${summary.pushedCount} enviados`)
+  if (summary.deletedLocalCount > 0) parts.push(`${summary.deletedLocalCount} eliminados aquí`)
+  if (summary.deletedRemoteCount > 0) parts.push(`${summary.deletedRemoteCount} eliminados en Drive`)
+  if (summary.skippedLargePhotos > 0) parts.push(`${summary.skippedLargePhotos} foto(s) omitidas (> 500 KB)`)
+
+  if (parts.length === 0) {
+    return {
+      title: 'Todo al día',
+      description: 'No había cambios nuevos en los boletos compartidos.'
+    }
+  }
+
+  return {
+    title: 'Sincronización completada',
+    description: parts.join(' · ')
+  }
+}

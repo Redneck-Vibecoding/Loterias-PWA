@@ -174,8 +174,11 @@ export const requestGoogleAccessToken = async (options: {
     throw new Error('Configura un Google OAuth Client ID antes de conectar.')
   }
 
-  await loadGoogleIdentityScript()
-  const oauth2 = getGoogleOAuth2()
+  let oauth2 = getGoogleOAuth2()
+  if (!oauth2) {
+    await loadGoogleIdentityScript()
+    oauth2 = getGoogleOAuth2()
+  }
   if (!oauth2) {
     throw new Error('El cliente OAuth de Google no está disponible en este navegador.')
   }

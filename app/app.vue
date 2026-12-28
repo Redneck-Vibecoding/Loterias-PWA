@@ -5,6 +5,7 @@
     </NuxtLayout>
 
     <PwaUpdateManager />
+    <GoogleDriveReconnectModal />
 
   </UApp>
 </template>

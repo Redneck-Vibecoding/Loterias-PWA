@@ -3,11 +3,16 @@ import { storeToRefs } from 'pinia'
 import { useDriveSyncStore } from '~/stores/driveSync'
 import { useLotteryStore } from '~/stores/lottery'
 import { useSettingsStore } from '~/stores/settings'
-import type { GoogleDriveSyncSettings } from '~/utils/appDatabase'
+import {
+  getUiPreference,
+  setUiPreference,
+  type GoogleDriveSyncSettings
+} from '~/utils/appDatabase'
 import {
   clearLegacyGoogleSessionStorage,
   fetchGoogleUserProfile,
   isGoogleSessionValid,
+  loadGoogleIdentityScript,
   requestGoogleAccessToken,
   revokeGoogleAccessToken,
   type GoogleAuthSession
@@ -53,6 +58,7 @@ export interface PendingDriveInvite {
 }
 
 export const DEFAULT_DRIVE_AUTO_SYNC_INTERVAL_MS = 2 * 60 * 1000
+export const DRIVE_STARTUP_RECONNECT_PROMPT_PREF_KEY = 'lotocontrol-drive-startup-reconnect-prompt'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const DRIVE_FILE_PICKER_AUTH_ERROR =
@@ -60,6 +66,7 @@ const DRIVE_FILE_PICKER_AUTH_ERROR =
 
 export interface GoogleAuthAdapter {
   clearLegacyGoogleSessionStorage: typeof clearLegacyGoogleSessionStorage
+  loadGoogleIdentityScript: typeof loadGoogleIdentityScript
   requestGoogleAccessToken: typeof requestGoogleAccessToken
   fetchGoogleUserProfile: typeof fetchGoogleUserProfile
   revokeGoogleAccessToken: typeof revokeGoogleAccessToken
@@ -130,6 +137,9 @@ export function useSharedDriveSync(options: SharedDriveSyncOptions = {}) {
     needsReconnect,
     needsPickerAuthorization,
     hasPendingLocalChanges,
+    startupReconnectPromptEnabled,
+    startupReconnectPromptLoaded,
+    startupReconnectPromptDismissed,
     lastError,
     lastSummary,
     discoveredFiles,
@@ -141,6 +151,7 @@ export function useSharedDriveSync(options: SharedDriveSyncOptions = {}) {
   const fetchImpl = options.fetchImpl ?? fetch
   const auth: GoogleAuthAdapter = {
     clearLegacyGoogleSessionStorage: options.authAdapter?.clearLegacyGoogleSessionStorage ?? clearLegacyGoogleSessionStorage,
+    loadGoogleIdentityScript: options.authAdapter?.loadGoogleIdentityScript ?? loadGoogleIdentityScript,
     requestGoogleAccessToken: options.authAdapter?.requestGoogleAccessToken ?? requestGoogleAccessToken,
     fetchGoogleUserProfile: options.authAdapter?.fetchGoogleUserProfile ?? fetchGoogleUserProfile,
     revokeGoogleAccessToken: options.authAdapter?.revokeGoogleAccessToken ?? revokeGoogleAccessToken
@@ -296,6 +307,38 @@ export function useSharedDriveSync(options: SharedDriveSyncOptions = {}) {
     }
   }
 
+  const loadStartupReconnectPromptPreference = async (): Promise<boolean> => {
+    if (startupReconnectPromptLoaded.value) {
+      return startupReconnectPromptEnabled.value
+    }
+    const stored = await getUiPreference<boolean>(DRIVE_STARTUP_RECONNECT_PROMPT_PREF_KEY)
+    const enabled = typeof stored === 'boolean' ? stored : true
+    startupReconnectPromptEnabled.value = enabled
+    startupReconnectPromptLoaded.value = true
+    return enabled
+  }
+
+  const setStartupReconnectPromptEnabled = async (enabled: boolean): Promise<void> => {
+    startupReconnectPromptEnabled.value = enabled
+    startupReconnectPromptLoaded.value = true
+    await setUiPreference(DRIVE_STARTUP_RECONNECT_PROMPT_PREF_KEY, enabled)
+  }
+
+  const dismissStartupReconnectPrompt = (): void => {
+    startupReconnectPromptDismissed.value = true
+  }
+
+  const preloadGoogleAuth = async (): Promise<void> => {
+    if (typeof window === 'undefined') return
+    if (!isConfigured.value) return
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return
+    try {
+      await auth.loadGoogleIdentityScript()
+    } catch {
+      // Ignore background preload failures; interactive connect will surface errors
+    }
+  }
+
   const disconnectGoogle = async (): Promise<void> => {
     const currentToken = driveSyncStore.accessToken
     if (currentToken) {
@@ -307,6 +350,7 @@ export function useSharedDriveSync(options: SharedDriveSyncOptions = {}) {
     driveSyncStore.setSession(null)
     needsReconnect.value = false
     needsPickerAuthorization.value = false
+    startupReconnectPromptDismissed.value = true
     discoveredFiles.value = []
     collaborators.value = []
     driveSyncStore.clearError()
@@ -816,6 +860,9 @@ export function useSharedDriveSync(options: SharedDriveSyncOptions = {}) {
     needsReconnect,
     needsPickerAuthorization,
     hasPendingLocalChanges,
+    startupReconnectPromptEnabled,
+    startupReconnectPromptLoaded,
+    startupReconnectPromptDismissed,
     lastError,
     lastSummary,
     discoveredFiles,
@@ -833,6 +880,10 @@ export function useSharedDriveSync(options: SharedDriveSyncOptions = {}) {
     sharedTicketCount,
     driveFileWebUrl,
     restoreSession,
+    loadStartupReconnectPromptPreference,
+    setStartupReconnectPromptEnabled,
+    dismissStartupReconnectPrompt,
+    preloadGoogleAuth,
     saveClientId,
     saveApiKey,
     setIncludePhotos,

@@ -19,6 +19,9 @@ export const useDriveSyncStore = defineStore('driveSync', () => {
   const needsReconnect = ref<boolean>(false)
   const needsPickerAuthorization = ref<boolean>(false)
   const hasPendingLocalChanges = ref<boolean>(false)
+  const startupReconnectPromptEnabled = ref<boolean>(true)
+  const startupReconnectPromptLoaded = ref<boolean>(false)
+  const startupReconnectPromptDismissed = ref<boolean>(false)
   const lastError = ref<string | null>(null)
   const lastSummary = ref<SharedSyncSummary | null>(null)
   const discoveredFiles = ref<DriveFileSummary[]>([])
@@ -35,6 +38,7 @@ export const useDriveSyncStore = defineStore('driveSync', () => {
       accessToken.value = session.accessToken
       tokenExpiresAt.value = session.expiresAt
       needsReconnect.value = false
+      startupReconnectPromptDismissed.value = true
       return
     }
     accessToken.value = null
@@ -56,6 +60,9 @@ export const useDriveSyncStore = defineStore('driveSync', () => {
     needsReconnect,
     needsPickerAuthorization,
     hasPendingLocalChanges,
+    startupReconnectPromptEnabled,
+    startupReconnectPromptLoaded,
+    startupReconnectPromptDismissed,
     lastError,
     lastSummary,
     discoveredFiles,

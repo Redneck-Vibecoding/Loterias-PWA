@@ -5,10 +5,25 @@ import type { LotteryOrganization, LotteryStatus } from '~/utils/lotteryGames'
 import type { PeriodFilter } from '~/utils/lotteryPeriods'
 import { getIsoWeekString } from '~/utils/lotteryPeriods'
 import { getTicketDrawDates } from '~/utils/ticketDates'
+import { useSharedDriveSync } from '~/composables/useSharedDriveSync'
+import { formatSharedSyncSummary } from '~/utils/googleDriveSync'
 
 const lotteryStore = useLotteryStore()
 const { tickets } = storeToRefs(lotteryStore)
 const { proposals, expiringSoonPrizes } = useTicketVerification()
+const toast = useToast()
+
+const {
+  isLinked,
+  isConnected,
+  isConfigured,
+  isAuthorizing,
+  isSyncing,
+  hasPendingLocalChanges,
+  needsPickerAuthorization,
+  lastError,
+  syncNow
+} = useSharedDriveSync()
 
 // Active filters
 const currentWeek = getIsoWeekString(new Date())
@@ -80,6 +95,39 @@ const handleViewPhoto = (url: string, title: string) => {
 const handleToggleCollected = async (ticketId: string, collected: boolean) => {
   await lotteryStore.setPrizeCollected(ticketId, collected)
 }
+
+const handleSyncSharedTickets = async () => {
+  const summary = await syncNow({ interactiveAuth: true })
+  if (!summary) {
+    toast.add({
+      title: needsPickerAuthorization.value
+        ? 'Autorización necesaria con Google Picker'
+        : 'Error al sincronizar',
+      description: lastError.value || 'No se pudo completar la sincronización con Google Drive.',
+      color: needsPickerAuthorization.value ? 'warning' : 'error',
+      icon: needsPickerAuthorization.value ? 'i-heroicons-folder-open' : 'i-heroicons-exclamation-triangle',
+      ...(needsPickerAuthorization.value
+        ? {
+            actions: [{
+              label: 'Abrir Ajustes',
+              onClick: () => {
+                void navigateTo('/settings')
+              }
+            }]
+          }
+        : {})
+    })
+    return
+  }
+
+  const formatted = formatSharedSyncSummary(summary)
+  toast.add({
+    title: formatted.title,
+    description: formatted.description,
+    color: 'success',
+    icon: 'i-heroicons-check-circle'
+  })
+}
 </script>
 
 <template>
@@ -107,7 +155,26 @@ const handleToggleCollected = async (ticketId: string, collected: boolean) => {
           </p>
         </div>
 
-        <div class="flex items-center gap-2 shrink-0">
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <UButton
+            v-if="isLinked"
+            size="lg"
+            :icon="isConnected ? 'i-heroicons-arrow-path' : 'i-logos-google-icon'"
+            :loading="isSyncing || isAuthorizing"
+            :disabled="!isConfigured"
+            :class="isConnected
+              ? 'bg-white/15 hover:bg-white/25 text-white border border-white/25 backdrop-blur-xs font-semibold'
+              : 'bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold shadow-lg'"
+            @click="handleSyncSharedTickets"
+          >
+            <span>{{ isConnected ? 'Sincronizar' : 'Reconectar Drive' }}</span>
+            <span
+              v-if="isConnected && hasPendingLocalChanges && !isSyncing"
+              class="size-2 rounded-full bg-amber-400 inline-block ml-1"
+              title="Cambios locales pendientes de sincronizar"
+            />
+          </UButton>
+
           <UButton
             color="primary"
             variant="solid"

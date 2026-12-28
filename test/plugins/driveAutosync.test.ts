@@ -27,11 +27,14 @@ describe('02.drive-autosync.client plugin', () => {
   let scope: ReturnType<typeof effectScope> | null = null
 
   const isConnected = ref(true)
+  const isConfigured = ref(true)
   const isLinked = ref(true)
   const isSyncing = ref(false)
   const hasPendingLocalChanges = ref(false)
   const syncSettings = ref({ enabled: true })
   const restoreSession = vi.fn(() => true)
+  const loadStartupReconnectPromptPreference = vi.fn(async () => true)
+  const preloadGoogleAuth = vi.fn(async () => {})
   const syncNow = vi.fn(async () => null)
   const syncIfReady = vi.fn(async () => true)
 
@@ -39,11 +42,14 @@ describe('02.drive-autosync.client plugin', () => {
     vi.useFakeTimers()
     setActivePinia(createPinia())
     isConnected.value = true
+    isConfigured.value = true
     isLinked.value = true
     isSyncing.value = false
     hasPendingLocalChanges.value = false
     syncSettings.value = { enabled: true }
     restoreSession.mockReset().mockReturnValue(true)
+    loadStartupReconnectPromptPreference.mockReset().mockResolvedValue(true)
+    preloadGoogleAuth.mockReset().mockResolvedValue(undefined)
     syncNow.mockReset().mockResolvedValue(null)
     syncIfReady.mockReset().mockResolvedValue(true)
 
@@ -64,11 +70,14 @@ describe('02.drive-autosync.client plugin', () => {
     globalScope.useLotteryStore = useLotteryStore
     globalScope.useSharedDriveSync = () => ({
       isConnected,
+      isConfigured,
       isLinked,
       isSyncing,
       hasPendingLocalChanges,
       syncSettings,
       restoreSession,
+      loadStartupReconnectPromptPreference,
+      preloadGoogleAuth,
       syncNow,
       syncIfReady
     })
@@ -104,6 +113,8 @@ describe('02.drive-autosync.client plugin', () => {
     scope.run(() => plugin({ runWithContext: fn => fn() }))
 
     expect(restoreSession).toHaveBeenCalledTimes(1)
+    expect(loadStartupReconnectPromptPreference).toHaveBeenCalledTimes(1)
+    expect(preloadGoogleAuth).not.toHaveBeenCalled()
     expect(syncIfReady).toHaveBeenCalledWith({ minIntervalMs: 0 })
 
     // Private ticket changes do not alter shared fingerprint or mark pending changes
@@ -128,5 +139,21 @@ describe('02.drive-autosync.client plugin', () => {
     document.dispatchEvent(new Event('visibilitychange'))
     window.dispatchEvent(new Event('online'))
     expect(syncIfReady).toHaveBeenCalledTimes(3)
+  })
+
+  it('loads startup reconnect preference and preloads Google Auth without syncing when disconnected on boot', async () => {
+    isConnected.value = false
+    restoreSession.mockReturnValue(false)
+
+    const pluginModule = await import('~/plugins/02.drive-autosync.client')
+    const plugin = pluginModule.default as unknown as (nuxtApp: { runWithContext: <T>(fn: () => T) => T }) => void
+
+    scope = effectScope()
+    scope.run(() => plugin({ runWithContext: fn => fn() }))
+
+    expect(restoreSession).toHaveBeenCalledTimes(1)
+    expect(loadStartupReconnectPromptPreference).toHaveBeenCalledTimes(1)
+    expect(preloadGoogleAuth).toHaveBeenCalledTimes(1)
+    expect(syncIfReady).not.toHaveBeenCalled()
   })
 })

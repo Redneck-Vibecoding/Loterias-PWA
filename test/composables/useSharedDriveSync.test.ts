@@ -317,6 +317,7 @@ const createDeviceSync = (
     clearLegacyGoogleSessionStorage: () => {
       clearLegacyGoogleSessionStorage()
     },
+    loadGoogleIdentityScript: async () => {},
     requestGoogleAccessToken: async () => ({
       accessToken: device.token,
       expiresAt: Date.now() + 3600_000
@@ -1244,6 +1245,78 @@ describe('useSharedDriveSync two-user E2E sync', () => {
 
       const discovered = await sync.discoverSharedFiles()
       expect(discovered.some(f => f.id === created!.id)).toBe(true)
+    })
+  })
+
+  it('persists startup reconnect prompt preference, preloads GIS safely, and dismisses prompt on disconnect', async () => {
+    const {
+      DRIVE_STARTUP_RECONNECT_PROMPT_PREF_KEY
+    } = await import('~/composables/useSharedDriveSync')
+    const { getUiPreference, setUiPreference } = await import('~/utils/appDatabase')
+
+    await alice.run(async () => {
+      const loadScriptMock = vi.fn(async () => {})
+      const sync = useSharedDriveSync({
+        fetchImpl: backend.createFetch(),
+        authAdapter: {
+          clearLegacyGoogleSessionStorage,
+          loadGoogleIdentityScript: loadScriptMock,
+          requestGoogleAccessToken: async () => ({
+            accessToken: alice.token,
+            expiresAt: Date.now() + 3600_000
+          }),
+          fetchGoogleUserProfile: async () => ({
+            email: alice.email,
+            name: alice.name
+          }),
+          revokeGoogleAccessToken: async () => {
+            clearLegacyGoogleSessionStorage()
+          }
+        },
+        builtInClientIdOverride: ''
+      })
+
+      // Defaults to true when nothing persisted
+      expect(await sync.loadStartupReconnectPromptPreference()).toBe(true)
+      expect(sync.startupReconnectPromptLoaded.value).toBe(true)
+      expect(sync.startupReconnectPromptEnabled.value).toBe(true)
+
+      // Preload does nothing when unconfigured
+      await sync.preloadGoogleAuth()
+      expect(loadScriptMock).not.toHaveBeenCalled()
+
+      // Configure Client ID, verify offline guard, online load, and error swallowing
+      expect(await sync.saveClientId(TEST_ALICE_CLIENT_ID)).toBe(true)
+      Object.defineProperty(navigator, 'onLine', { value: false, configurable: true })
+      await sync.preloadGoogleAuth()
+      expect(loadScriptMock).not.toHaveBeenCalled()
+
+      Object.defineProperty(navigator, 'onLine', { value: true, configurable: true })
+      await sync.preloadGoogleAuth()
+      expect(loadScriptMock).toHaveBeenCalledTimes(1)
+
+      loadScriptMock.mockRejectedValueOnce(new Error('network error'))
+      await expect(sync.preloadGoogleAuth()).resolves.toBeUndefined()
+
+      // Persists preference updates to IndexedDB
+      await sync.setStartupReconnectPromptEnabled(false)
+      expect(sync.startupReconnectPromptEnabled.value).toBe(false)
+      expect(await getUiPreference<boolean>(DRIVE_STARTUP_RECONNECT_PROMPT_PREF_KEY)).toBe(false)
+
+      // Subsequent loadStartupReconnectPromptPreference returns cached value without re-reading stale storage
+      await setUiPreference(DRIVE_STARTUP_RECONNECT_PROMPT_PREF_KEY, true)
+      expect(await sync.loadStartupReconnectPromptPreference()).toBe(false)
+
+      // Re-enable and confirm disconnectGoogle sets dismissed = true
+      const driveStore = useDriveSyncStore()
+      driveStore.startupReconnectPromptDismissed = false
+      await sync.disconnectGoogle()
+      expect(sync.startupReconnectPromptDismissed.value).toBe(true)
+
+      // dismissStartupReconnectPrompt sets dismissed = true directly
+      driveStore.startupReconnectPromptDismissed = false
+      sync.dismissStartupReconnectPrompt()
+      expect(sync.startupReconnectPromptDismissed.value).toBe(true)
     })
   })
 })

@@ -193,6 +193,25 @@ describe('googleAuth utilities', () => {
       })
       const fallbackToken = await requestGoogleAccessToken({ clientId: 'client-1' })
       expect(fallbackToken.expiresAt).toBe(1_000_000 + 3600 * 1000)
+
+      // Synchronous fast-path: invokes initTokenClient/requestAccessToken before any await/microtask yield
+      let calledSync = false
+      setWindowGoogleOAuth2({
+        initTokenClient: config => ({
+          requestAccessToken: () => {
+            calledSync = true
+            config.callback({ access_token: 'tok-sync', expires_in: 600 })
+          }
+        }),
+        revoke: vi.fn()
+      })
+      const syncPromise = requestGoogleAccessToken({ clientId: 'client-1' })
+      expect(calledSync).toBe(true)
+      await expect(syncPromise).resolves.toEqual({
+        accessToken: 'tok-sync',
+        expiresAt: 1_000_000 + 600 * 1000
+      })
+
       nowSpy.mockRestore()
     })
 

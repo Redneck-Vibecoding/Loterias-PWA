@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useSharedDriveSync } from '~/composables/useSharedDriveSync'
+import { formatSharedSyncSummary } from '~/utils/googleDriveSync'
 import { DEFAULT_GITHUB_PAGES_URL, getAppShareUrl, shareApp } from '~/utils/shareApp'
 
 const route = useRoute()
@@ -15,6 +16,7 @@ const {
   needsReconnect,
   needsPickerAuthorization,
   hasPendingLocalChanges,
+  startupReconnectPromptEnabled,
   lastError,
   lastSummary,
   discoveredFiles,
@@ -30,6 +32,8 @@ const {
   sharedTicketCount,
   driveFileWebUrl,
   restoreSession,
+  loadStartupReconnectPromptPreference,
+  setStartupReconnectPromptEnabled,
   saveClientId,
   saveApiKey,
   setIncludePhotos,
@@ -128,35 +132,11 @@ const formatCollaboratorRole = (role: string): string => {
   }
 }
 
-const formatSyncSummaryDescription = (summary: {
-  pulledCount: number
-  pushedCount: number
-  deletedLocalCount: number
-  deletedRemoteCount: number
-  skippedLargePhotos: number
-}): { title: string, description: string } => {
-  const parts: string[] = []
-  if (summary.pulledCount > 0) parts.push(`+${summary.pulledCount} recibidos`)
-  if (summary.pushedCount > 0) parts.push(`↑${summary.pushedCount} enviados`)
-  if (summary.deletedLocalCount > 0) parts.push(`${summary.deletedLocalCount} eliminados aquí`)
-  if (summary.deletedRemoteCount > 0) parts.push(`${summary.deletedRemoteCount} eliminados en Drive`)
-  if (summary.skippedLargePhotos > 0) parts.push(`${summary.skippedLargePhotos} foto(s) omitidas (> 500 KB)`)
-
-  if (parts.length === 0) {
-    return {
-      title: 'Todo al día',
-      description: 'No había cambios nuevos en los boletos compartidos.'
-    }
-  }
-
-  return {
-    title: 'Sincronización completada',
-    description: parts.join(' · ')
-  }
-}
+const formatSyncSummaryDescription = formatSharedSyncSummary
 
 onMounted(async () => {
   restoreSession()
+  void loadStartupReconnectPromptPreference()
 
   const { found } = inspectInviteFromQuery(route.query as Record<string, unknown>)
   if (found) {
@@ -575,6 +555,10 @@ const handleRefreshCollaborators = async () => {
 
 const handleToggleIncludePhotos = async () => {
   await setIncludePhotos(!syncSettings.value.includePhotos)
+}
+
+const handleToggleStartupReconnectPrompt = async () => {
+  await setStartupReconnectPromptEnabled(!startupReconnectPromptEnabled.value)
 }
 
 const handleUnlinkFile = async () => {
@@ -1393,6 +1377,36 @@ const handleUnlinkFile = async () => {
           <span
             class="inline-block size-4 transform rounded-full bg-white shadow-xs transition-transform"
             :class="syncSettings.includePhotos ? 'translate-x-6' : 'translate-x-1'"
+          />
+        </button>
+      </div>
+
+      <!-- Startup Reconnect Prompt Toggle (per device) -->
+      <div class="flex items-start justify-between gap-3 p-3.5 rounded-2xl bg-gray-50 dark:bg-gray-800/40 border border-gray-200 dark:border-gray-800">
+        <div class="flex items-start gap-2.5 min-w-0">
+          <UIcon name="i-heroicons-bolt" class="size-4 text-gray-500 dark:text-gray-400 shrink-0 mt-0.5" />
+          <div class="min-w-0">
+            <span class="block text-xs font-bold text-gray-800 dark:text-gray-200">
+              Aviso de reconexión al iniciar la app
+            </span>
+            <p class="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">
+              Muestra una ventana rápida al abrir LotoControl en este dispositivo cuando la sesión de Google no esté activa, para reconectar y sincronizar en un toque.
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          role="switch"
+          :aria-checked="startupReconnectPromptEnabled"
+          aria-label="Aviso de reconexión al iniciar la app"
+          class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 dark:focus:ring-offset-gray-900"
+          :class="startupReconnectPromptEnabled ? 'bg-brand-600 dark:bg-brand-500' : 'bg-gray-300 dark:bg-gray-600'"
+          @click="handleToggleStartupReconnectPrompt"
+        >
+          <span
+            class="inline-block size-4 transform rounded-full bg-white shadow-xs transition-transform"
+            :class="startupReconnectPromptEnabled ? 'translate-x-6' : 'translate-x-1'"
           />
         </button>
       </div>

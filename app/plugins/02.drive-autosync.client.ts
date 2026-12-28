@@ -6,11 +6,14 @@ export default defineNuxtPlugin((nuxtApp) => {
   const lotteryStore = useLotteryStore()
   const {
     isConnected,
+    isConfigured,
     isLinked,
     isSyncing,
     hasPendingLocalChanges,
     syncSettings,
     restoreSession,
+    loadStartupReconnectPromptPreference,
+    preloadGoogleAuth,
     syncNow,
     syncIfReady
   } = useSharedDriveSync()
@@ -71,8 +74,11 @@ export default defineNuxtPlugin((nuxtApp) => {
   // If Drive sync is already linked and enabled without a live in-memory session,
   // restoreSession() flags needsReconnect cleanly.
   const restored = restoreSession()
+  void nuxtApp.runWithContext(() => loadStartupReconnectPromptPreference?.())
   if (restored && syncSettings.value.enabled && isLinked.value) {
     void nuxtApp.runWithContext(() => syncIfReady({ minIntervalMs: 0 }))
+  } else if (!restored && syncSettings.value.enabled && isLinked.value && isConfigured?.value) {
+    void nuxtApp.runWithContext(() => preloadGoogleAuth?.())
   }
 
   watch(buildSharedFingerprint, (nextFingerprint, previousFingerprint) => {

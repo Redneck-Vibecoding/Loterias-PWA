@@ -14,6 +14,9 @@ describe('useDriveSyncStore', () => {
   it('tracks session validity, expiry buffer, needsReconnect reset, and error clearing', () => {
     const store = useDriveSyncStore()
     expect(store.isConnected).toBe(false)
+    expect(store.startupReconnectPromptEnabled).toBe(true)
+    expect(store.startupReconnectPromptLoaded).toBe(false)
+    expect(store.startupReconnectPromptDismissed).toBe(false)
 
     vi.spyOn(Date, 'now').mockReturnValue(1_700_000_000_000)
 
@@ -26,6 +29,7 @@ describe('useDriveSyncStore', () => {
     expect(store.accessToken).toBe('valid-token')
     expect(store.tokenExpiresAt).toBe(1_700_000_120_000)
     expect(store.needsReconnect).toBe(false)
+    expect(store.startupReconnectPromptDismissed).toBe(true)
     expect(store.isConnected).toBe(true)
 
     // Within 60s expiry buffer => updating reactive tokenExpiresAt triggers recompute
