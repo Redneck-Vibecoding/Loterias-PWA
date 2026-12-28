@@ -1,3 +1,10 @@
+# [1.9.0](https://github.com/Redneck-Vibecoding/Loterias-PWA/compare/v1.8.5...v1.9.0) (2026-12-28)
+
+
+### Features
+
+* **scanner:** decode SELAE QR and Lotería Nacional barcodes locally into ticket form ([00fc050](https://github.com/Redneck-Vibecoding/Loterias-PWA/commit/00fc0502287ed7992b8a2adf3e3fd4d06623ad1c))
+
 ## [1.8.5](https://github.com/Redneck-Vibecoding/Loterias-PWA/compare/v1.8.4...v1.8.5) (2026-12-27)
 
 
