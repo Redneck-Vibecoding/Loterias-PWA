@@ -28,6 +28,9 @@ describe('pwa-update.client plugin', () => {
   let stateMap: Map<string, ReturnType<typeof ref>>
   let reloadMock: ReturnType<typeof vi.fn>
 
+  const registeredDocListeners: Array<{ type: string, listener: EventListenerOrEventListenerObject }> = []
+  const registeredWinListeners: Array<{ type: string, listener: EventListenerOrEventListenerObject }> = []
+
   beforeEach(() => {
     vi.useFakeTimers()
     stateMap = new Map()
@@ -36,6 +39,18 @@ describe('pwa-update.client plugin', () => {
     Object.defineProperty(window, 'location', {
       value: { ...originalLocation, reload: reloadMock },
       configurable: true
+    })
+
+    const origDocAdd = document.addEventListener.bind(document)
+    vi.spyOn(document, 'addEventListener').mockImplementation((type, listener, options) => {
+      registeredDocListeners.push({ type, listener })
+      return origDocAdd(type, listener, options)
+    })
+
+    const origWinAdd = window.addEventListener.bind(window)
+    vi.spyOn(window, 'addEventListener').mockImplementation((type, listener, options) => {
+      registeredWinListeners.push({ type, listener })
+      return origWinAdd(type, listener, options)
     })
 
     globalScope.defineNuxtPlugin = <T>(fn: T) => fn
@@ -48,6 +63,12 @@ describe('pwa-update.client plugin', () => {
   })
 
   afterEach(() => {
+    for (const entry of registeredDocListeners.splice(0)) {
+      document.removeEventListener(entry.type, entry.listener)
+    }
+    for (const entry of registeredWinListeners.splice(0)) {
+      window.removeEventListener(entry.type, entry.listener)
+    }
     if (originalServiceWorkerDescriptor) {
       Object.defineProperty(navigator, 'serviceWorker', originalServiceWorkerDescriptor)
     } else {
@@ -73,7 +94,7 @@ describe('pwa-update.client plugin', () => {
     expect(stateMap.size).toBe(0)
   })
 
-  it('detects waiting and installing updates, posts SKIP_WAITING, and reloads on controllerchange or fallback timeout', async () => {
+  it('checks for updates on ready/resume/pageshow/online, exposes swCheckUpdate, posts SKIP_WAITING, and reloads once on controllerchange', async () => {
     const swContainer = createEventTargetStub()
     const installingWorker = {
       state: 'installing',
@@ -82,9 +103,11 @@ describe('pwa-update.client plugin', () => {
     const waitingWorker = {
       postMessage: vi.fn()
     }
+    const updateMock = vi.fn().mockResolvedValue(undefined)
     const registration = {
       waiting: null as typeof waitingWorker | null,
       installing: installingWorker,
+      update: updateMock,
       ...createEventTargetStub()
     }
 
@@ -106,14 +129,45 @@ describe('pwa-update.client plugin', () => {
 
     const updateAvailable = stateMap.get('swUpdateAvailable')!
     const triggerUpdate = stateMap.get('swUpdateTrigger')!
+    const checkUpdate = stateMap.get('swCheckUpdate')!
     expect(updateAvailable.value).toBe(false)
+    expect(updateMock).toHaveBeenCalledTimes(1)
+
+    // Visibility change inside 30s cooldown is throttled
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
+    document.dispatchEvent(new Event('visibilitychange'))
+    await Promise.resolve()
+    expect(updateMock).toHaveBeenCalledTimes(1)
+
+    // After cooldown expires, visibilitychange triggers update()
+    await vi.advanceTimersByTimeAsync(31_000)
+    document.dispatchEvent(new Event('visibilitychange'))
+    await Promise.resolve()
+    expect(updateMock).toHaveBeenCalledTimes(2)
+
+    // iOS bfcache pageshow (persisted=true) and online force update() immediately
+    const pageshowEvent = new Event('pageshow')
+    Object.defineProperty(pageshowEvent, 'persisted', { value: true })
+    window.dispatchEvent(pageshowEvent)
+    await Promise.resolve()
+    expect(updateMock).toHaveBeenCalledTimes(3)
+
+    window.dispatchEvent(new Event('online'))
+    await Promise.resolve()
+    expect(updateMock).toHaveBeenCalledTimes(4)
+
+    // Manual swCheckUpdate triggers update() and reports 'updated' while installing
+    const checkRes = await (checkUpdate.value as () => Promise<string>)()
+    expect(updateMock).toHaveBeenCalledTimes(5)
+    expect(checkRes).toBe('updated')
 
     // Simulate installing worker reaching installed state while controller exists
     installingWorker.state = 'installed'
     installingWorker.dispatch('statechange')
     expect(updateAvailable.value).toBe(true)
 
-    // Controllerchange reloads when updateAvailable is true
+    // Controllerchange reloads once even if dispatched repeatedly
+    swContainer.dispatch('controllerchange')
     swContainer.dispatch('controllerchange')
     expect(reloadMock).toHaveBeenCalledTimes(1)
 

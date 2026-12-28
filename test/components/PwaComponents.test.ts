@@ -113,7 +113,7 @@ describe('PWA components', () => {
   })
 
   describe('PwaUpdateManager.vue', () => {
-    it('shows offline-ready and update-available toasts and triggers updateServiceWorker on click', async () => {
+    it('shows offline-ready and deduplicated update-available toasts from needRefresh and swUpdateAvailable', async () => {
       const mocks = installNuxtAutoImportMocks()
       const reactivePwa = reactive({
         showInstallPrompt: false,
@@ -122,30 +122,50 @@ describe('PWA components', () => {
         install: mocks.pwa.install,
         updateServiceWorker: mocks.pwa.updateServiceWorker
       })
+      const stateMap = new Map<string, { value: unknown }>()
+      const globalScope = globalThis as Record<string, unknown>
+      const origUseState = globalScope.useState
+      globalScope.useState = (key: string, init: () => unknown) => {
+        if (!stateMap.has(key)) {
+          stateMap.set(key, reactive({ value: init() }))
+        }
+        return stateMap.get(key)!
+      }
 
-      ;(globalThis as Record<string, unknown>).useNuxtApp = () => ({ $pwa: reactivePwa })
+      try {
+        globalScope.useNuxtApp = () => ({ $pwa: reactivePwa })
 
-      trackMount(mount(PwaUpdateManager, {
-        global: { stubs: nuxtUiStubs, mocks: defaultComponentMocks }
-      }))
+        trackMount(mount(PwaUpdateManager, {
+          global: { stubs: nuxtUiStubs, mocks: defaultComponentMocks }
+        }))
 
-      reactivePwa.offlineReady = true
-      await flushPromises()
-      expect(mocks.toastAdd).toHaveBeenCalledWith(
-        expect.objectContaining({
-          title: 'App disponible sin conexión',
-          color: 'success'
-        })
-      )
+        reactivePwa.offlineReady = true
+        await flushPromises()
+        expect(mocks.toastAdd).toHaveBeenCalledWith(
+          expect.objectContaining({
+            title: 'App disponible sin conexión',
+            color: 'success'
+          })
+        )
 
-      reactivePwa.needRefresh = true
-      await flushPromises()
-      const updateCall = mocks.toastAdd.mock.calls.find(
-        ([arg]) => arg.title === 'components.pwa.update_available'
-      )
-      expect(updateCall).toBeDefined()
-      updateCall![0].actions?.[0]?.onClick?.()
-      expect(mocks.pwa.updateServiceWorker).toHaveBeenCalledTimes(1)
+        reactivePwa.needRefresh = true
+        await flushPromises()
+        stateMap.get('swUpdateAvailable')!.value = true
+        await flushPromises()
+
+        const updateCalls = mocks.toastAdd.mock.calls.filter(
+          ([arg]) => arg.title === 'components.pwa.update_available'
+        )
+        expect(updateCalls).toHaveLength(1)
+        updateCalls[0]![0].actions?.[0]?.onClick?.()
+        expect(mocks.pwa.updateServiceWorker).toHaveBeenCalledTimes(1)
+      } finally {
+        if (origUseState !== undefined) {
+          globalScope.useState = origUseState
+        } else {
+          Reflect.deleteProperty(globalScope, 'useState')
+        }
+      }
     })
   })
 })

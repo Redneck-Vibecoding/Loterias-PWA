@@ -312,7 +312,7 @@ export default defineNuxtConfig({
   },
 
   pwa: {
-    registerType: 'prompt',
+    registerType: 'autoUpdate',
     manifest: {
       scope: baseURL,
       start_url: baseURL,
@@ -366,6 +366,9 @@ export default defineNuxtConfig({
       ]
     },
     workbox: {
+      cleanupOutdatedCaches: true,
+      clientsClaim: true,
+      skipWaiting: true,
       globPatterns: ['**/*.{js,css,html,png,svg,ico,woff2,wasm}'],
       globIgnores: ['**/resultados.json'],
       runtimeCaching: [
@@ -388,6 +391,7 @@ export default defineNuxtConfig({
     },
     client: {
       installPrompt: true,
+      periodicSyncForUpdates: 1800,
     },
     devOptions: {
       enabled: false,

@@ -49,6 +49,15 @@ jobs:
       - name: Run unit tests
         run: npm test
 
+      - name: Sync main before semantic-release
+        if: github.ref == 'refs/heads/main'
+        run: |
+          git fetch origin main --tags
+          git checkout -B main HEAD
+          if ! git merge --ff-only origin/main; then
+            echo "origin/main diverged; keeping checked-out commit"
+          fi
+
       - name: Semantic Release
         id: sr
         if: github.ref == 'refs/heads/main'

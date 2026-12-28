@@ -23,7 +23,42 @@ const { public: { appVersion, appReleaseDate } } = runtimeConfig
 const { t } = useI18n()
 const toast = useToast()
 const isSharingApp = ref(false)
+const isCheckingAppUpdate = ref(false)
 const isChangelogOpen = ref(false)
+const swCheckUpdate = useState<(() => Promise<'updated' | 'up-to-date' | 'unsupported'>) | null>('swCheckUpdate', () => null)
+const swUpdateTrigger = useState<(() => void) | null>('swUpdateTrigger', () => null)
+
+const handleCheckAppUpdate = async () => {
+  if (isCheckingAppUpdate.value) return
+  isCheckingAppUpdate.value = true
+  try {
+    const result = swCheckUpdate.value ? await swCheckUpdate.value() : 'unsupported'
+    if (result === 'updated') {
+      toast.add({
+        title: 'Actualización detectada',
+        description: 'Recargando a la última versión...',
+        color: 'primary',
+        icon: 'i-heroicons-arrow-path'
+      })
+      swUpdateTrigger.value?.()
+      return
+    }
+    toast.add({
+      title: `Versión comprobada (v${appVersion})`,
+      description: 'Ya estás en la última versión disponible en este dispositivo.',
+      color: 'success',
+      icon: 'i-heroicons-check-circle',
+      actions: [{
+        label: 'Recargar app',
+        onClick: () => {
+          window.location.reload()
+        }
+      }]
+    })
+  } finally {
+    isCheckingAppUpdate.value = false
+  }
+}
 
 const monthlyBudgetInput = ref(String(settingsStore.monthlyBudget || 50))
 const selectedOrg = ref<LotteryOrganization>(settingsStore.defaultOrganization || 'onlae')
@@ -340,18 +375,32 @@ const handleShareApp = async () => {
           </button>
         </div>
 
-        <UButton
-          id="share-app-url-btn"
-          icon="i-heroicons-share"
-          color="neutral"
-          variant="ghost"
-          size="sm"
-          class="bg-white/15 hover:bg-white/25 text-white border border-white/25 rounded-xl cursor-pointer font-semibold shrink-0 ml-auto"
-          :loading="isSharingApp"
-          @click="handleShareApp"
-        >
-          {{ $t('settings.share_app') }}
-        </UButton>
+        <div class="flex flex-wrap items-center gap-2 shrink-0 ml-auto">
+          <UButton
+            id="check-app-update-btn"
+            icon="i-heroicons-arrow-path"
+            color="neutral"
+            variant="ghost"
+            size="sm"
+            class="bg-white/15 hover:bg-white/25 text-white border border-white/25 rounded-xl cursor-pointer font-semibold shrink-0"
+            :loading="isCheckingAppUpdate"
+            label="Buscar actualización"
+            @click="handleCheckAppUpdate"
+          />
+
+          <UButton
+            id="share-app-url-btn"
+            icon="i-heroicons-share"
+            color="neutral"
+            variant="ghost"
+            size="sm"
+            class="bg-white/15 hover:bg-white/25 text-white border border-white/25 rounded-xl cursor-pointer font-semibold shrink-0"
+            :loading="isSharingApp"
+            @click="handleShareApp"
+          >
+            {{ $t('settings.share_app') }}
+          </UButton>
+        </div>
       </div>
     </div>
 
