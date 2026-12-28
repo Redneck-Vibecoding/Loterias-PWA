@@ -1,3 +1,10 @@
+# [1.12.0](https://github.com/Redneck-Vibecoding/Loterias-PWA/compare/v1.11.0...v1.12.0) (2026-12-28)
+
+
+### Features
+
+* **ui:** lock viewport zoom, adapt mobile forms, and add swipe tab navigation ([54872a0](https://github.com/Redneck-Vibecoding/Loterias-PWA/commit/54872a0a98ee3a39a3aaeb909fe834b7bd9020c6))
+
 # [1.11.0](https://github.com/Redneck-Vibecoding/Loterias-PWA/compare/v1.10.0...v1.11.0) (2026-12-28)
 
 
