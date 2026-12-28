@@ -1,3 +1,16 @@
+# [1.11.0](https://github.com/Redneck-Vibecoding/Loterias-PWA/compare/v1.10.0...v1.11.0) (2026-12-28)
+
+
+### Bug Fixes
+
+* **pwa:** enable autoUpdate, iOS Safari resume update checks, and fix release sync ([64b331d](https://github.com/Redneck-Vibecoding/Loterias-PWA/commit/64b331db3fb0f8bc24955309a0941e42a601f46e))
+* **sorteos:** parse RTVE Navidad major-prize colspan rows for pedrea verification ([b8207a5](https://github.com/Redneck-Vibecoding/Loterias-PWA/commit/b8207a50e2536b34ad1c93ff585ed14a3f455ed8))
+
+
+### Features
+
+* **verification:** fix Navidad prize detection, automate checks on sync, and add home status indicators ([cdc95a8](https://github.com/Redneck-Vibecoding/Loterias-PWA/commit/cdc95a87677e06fbe19f359c9bbb417c953c7f7e))
+
 # [1.10.0](https://github.com/Redneck-Vibecoding/Loterias-PWA/compare/v1.9.0...v1.10.0) (2026-12-28)
 
 
