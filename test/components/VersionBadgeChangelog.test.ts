@@ -95,7 +95,8 @@ describe('Version badge changelog trigger', () => {
         stubs: {
           ...nuxtUiStubs,
           AppHeader: true,
-          AppBottomNav: true
+          AppBottomNav: true,
+          MobileTabPager: true
         },
         mocks: defaultComponentMocks
       }

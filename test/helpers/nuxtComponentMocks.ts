@@ -155,6 +155,7 @@ const AUTO_IMPORT_KEYS = [
   'useNuxtApp',
   'useRuntimeConfig',
   'useRoute',
+  'useRouter',
   'navigateTo',
   'getUiPreference',
   'setUiPreference'
@@ -201,6 +202,10 @@ export function installNuxtAutoImportMocks(
   const route = {
     path: overrides.route?.path ?? '/'
   }
+  const router = {
+    push: vi.fn(async () => {}),
+    replace: vi.fn(async () => {})
+  }
 
   globalScope.ref = ref
   globalScope.computed = computed
@@ -211,6 +216,7 @@ export function installNuxtAutoImportMocks(
   globalScope.useNuxtApp = () => ({ $pwa: pwa })
   globalScope.useRuntimeConfig = () => runtimeConfig
   globalScope.useRoute = () => route
+  globalScope.useRouter = () => router
   globalScope.navigateTo = navigateToMock
   globalScope.getUiPreference = getUiPreference
   globalScope.setUiPreference = setUiPreference

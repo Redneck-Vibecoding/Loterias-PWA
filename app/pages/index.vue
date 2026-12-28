@@ -7,6 +7,10 @@ import { getIsoWeekString } from '~/utils/lotteryPeriods'
 import { getTicketDrawDates } from '~/utils/ticketDates'
 import { useSharedDriveSync } from '~/composables/useSharedDriveSync'
 import { formatSharedSyncSummary } from '~/utils/googleDriveSync'
+import { normalizeNavPath } from '~/utils/navigationTabs'
+
+const route = useRoute()
+const isHomeRoute = computed(() => normalizeNavPath(route.path) === '/')
 
 const lotteryStore = useLotteryStore()
 const { tickets } = storeToRefs(lotteryStore)
@@ -578,16 +582,18 @@ const handleSyncSharedTickets = async () => {
     </div>
 
     <!-- Floating Action Button for Mobile -->
-    <div class="fixed page-floating-action right-5 z-40 md:hidden">
-      <UButton
-        size="xl"
-        color="primary"
-        icon="i-heroicons-camera"
-        class="rounded-full shadow-2xl p-4"
-        aria-label="Añadir boleto"
-        @click="handleOpenNewTicket"
-      />
-    </div>
+    <Teleport to="body">
+      <div v-if="isHomeRoute" class="fixed page-floating-action right-5 z-40 md:hidden">
+        <UButton
+          size="xl"
+          color="primary"
+          icon="i-heroicons-camera"
+          class="rounded-full shadow-2xl p-4"
+          aria-label="Añadir boleto"
+          @click="handleOpenNewTicket"
+        />
+      </div>
+    </Teleport>
 
     <!-- Modals -->
     <TicketFormModal

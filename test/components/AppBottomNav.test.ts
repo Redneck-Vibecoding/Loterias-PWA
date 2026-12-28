@@ -43,4 +43,26 @@ describe('AppBottomNav.vue', () => {
     await anchors[1]!.trigger('click', { button: 0, ctrlKey: true })
     expect(onNavigate).not.toHaveBeenCalled()
   })
+
+  it('highlights activeIndex with aria-current and positions the sliding indicator from scrollProgress', () => {
+    const wrapper = mount(AppBottomNav, {
+      props: {
+        links: APP_NAV_TABS,
+        activeIndex: 2,
+        scrollProgress: 1.5
+      },
+      global: {
+        stubs: nuxtUiStubs
+      }
+    })
+
+    const anchors = wrapper.findAll('a')
+    expect(anchors[2]!.attributes('aria-current')).toBe('page')
+    expect(anchors[0]!.attributes('aria-current')).toBeUndefined()
+
+    const indicator = wrapper.find('[data-testid="bottom-nav-indicator"]')
+    expect(indicator.exists()).toBe(true)
+    expect(indicator.attributes('style')).toContain('width: 20%')
+    expect(indicator.attributes('style')).toContain('translateX(150%)')
+  })
 })

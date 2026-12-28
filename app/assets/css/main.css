@@ -87,7 +87,7 @@ body {
     overflow-x: hidden;
     overflow-x: clip;
     overscroll-behavior-x: none;
-    touch-action: pan-y;
+    touch-action: pan-x pan-y;
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
 }
@@ -137,75 +137,42 @@ input[type="date"]::-webkit-date-and-time-value {
     }
 }
 
-/* Directional View Transitions for bottom-nav tab switches */
-.app-shell-header {
-    view-transition-name: app-header;
+/* Mobile horizontal CSS Scroll Snap tab pager */
+.mobile-tab-pager {
+    display: flex;
+    flex-direction: row;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-snap-type: x mandatory;
+    overscroll-behavior-x: contain;
+    touch-action: pan-x pan-y;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
 }
 
-.app-shell-main {
-    view-transition-name: app-page-content;
+.mobile-tab-pager::-webkit-scrollbar {
+    display: none;
 }
 
-.app-shell-bottom-nav {
-    view-transition-name: app-bottom-nav;
+.mobile-tab-pager.is-scroll-locked {
+    overflow-x: hidden;
 }
 
-@keyframes app-slide-to-left {
-    to {
-        transform: translateX(-28%);
-        opacity: 0;
-    }
-}
-
-@keyframes app-slide-from-right {
-    from {
-        transform: translateX(28%);
-        opacity: 0;
-    }
-}
-
-@keyframes app-slide-to-right {
-    to {
-        transform: translateX(28%);
-        opacity: 0;
-    }
-}
-
-@keyframes app-slide-from-left {
-    from {
-        transform: translateX(-28%);
-        opacity: 0;
-    }
-}
-
-::view-transition-group(app-page-content) {
-    animation-duration: 0.24s;
-    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
-    animation-fill-mode: both;
-}
-
-html:active-view-transition-type(forward)::view-transition-old(app-page-content) {
-    animation: app-slide-to-left 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-html:active-view-transition-type(forward)::view-transition-new(app-page-content) {
-    animation: app-slide-from-right 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-html:active-view-transition-type(backward)::view-transition-old(app-page-content) {
-    animation: app-slide-to-right 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-html:active-view-transition-type(backward)::view-transition-new(app-page-content) {
-    animation: app-slide-from-left 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-@media (prefers-reduced-motion: reduce) {
-    ::view-transition-group(app-page-content),
-    ::view-transition-old(app-page-content),
-    ::view-transition-new(app-page-content) {
-        animation: none !important;
-    }
+.mobile-tab-slide {
+    flex: 0 0 100%;
+    width: 100%;
+    min-width: 100%;
+    max-width: 100%;
+    height: 100%;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overflow-x: clip;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
 }
 
 /* Native top-layer modal dialog transitions & scroll containment */

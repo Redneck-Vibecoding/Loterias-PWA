@@ -1,22 +1,54 @@
 <script setup lang="ts">
-import { APP_NAV_TABS } from '~/utils/navigationTabs'
-import { useTabSwipeNavigation } from '~/composables/useTabSwipeNavigation'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { APP_NAV_TABS, getTabIndex } from '~/utils/navigationTabs'
 
 const links = [...APP_NAV_TABS]
 const route = useRoute()
 
-const {
-  swipePreview,
-  onTouchStart,
-  onTouchMove,
-  onTouchEnd,
-  onTouchCancel,
-  navigateWithTransition
-} = useTabSwipeNavigation({
-  tabs: APP_NAV_TABS,
-  getCurrentPath: () => route.path,
-  navigate: to => navigateTo(to)
+const isMobileViewport = ref(false)
+const pagerRef = ref<{ scrollToPath: (path: string, behavior?: ScrollBehavior) => void } | null>(null)
+const pendingTabIndex = ref<number | null>(null)
+const pagerScrollProgress = ref<number | null>(null)
+
+let mediaQuery: MediaQueryList | null = null
+
+const updateViewport = (): void => {
+  isMobileViewport.value = Boolean(mediaQuery?.matches)
+}
+
+onMounted(() => {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
+  mediaQuery = window.matchMedia('(max-width: 767px)')
+  updateViewport()
+  if (typeof mediaQuery.addEventListener === 'function') {
+    mediaQuery.addEventListener('change', updateViewport)
+  }
 })
+
+onBeforeUnmount(() => {
+  if (mediaQuery && typeof mediaQuery.removeEventListener === 'function') {
+    mediaQuery.removeEventListener('change', updateViewport)
+  }
+  mediaQuery = null
+})
+
+const currentTabIndex = computed(() => getTabIndex(route.path, APP_NAV_TABS))
+const isMobilePagerActive = computed(() => isMobileViewport.value && currentTabIndex.value !== -1)
+
+watch(isMobilePagerActive, (active) => {
+  if (!active) {
+    pendingTabIndex.value = null
+    pagerScrollProgress.value = null
+  }
+})
+
+const handleBottomNavClick = (to: string): void => {
+  if (isMobilePagerActive.value && pagerRef.value) {
+    pagerRef.value.scrollToPath(to)
+    return
+  }
+  void navigateTo(to)
+}
 
 const { public: { appVersion, appReleaseDate } } = useRuntimeConfig()
 const isChangelogOpen = ref(false)
@@ -24,49 +56,31 @@ const isChangelogOpen = ref(false)
 
 <template>
   <div
-    class="min-h-dvh w-full max-w-full overflow-x-clip bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col font-sans transition-colors"
-    @touchstart.passive="onTouchStart"
-    @touchmove.passive="onTouchMove"
-    @touchend.passive="onTouchEnd"
-    @touchcancel.passive="onTouchCancel"
+    class="w-full max-w-full bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col font-sans transition-colors"
+    :class="isMobilePagerActive ? 'h-dvh overflow-hidden' : 'min-h-dvh overflow-x-clip'"
   >
     <!-- Header -->
-    <AppHeader class="app-shell-header" />
+    <AppHeader />
 
-    <!-- Main Content -->
-    <main class="app-shell-main flex-1 w-full min-w-0 container mx-auto px-3 sm:px-4 py-5 sm:py-6 mb-20 md:mb-8 max-w-6xl">
+    <!-- Main Content: native horizontal CSS Scroll Snap pager on mobile primary tabs -->
+    <MobileTabPager
+      v-if="isMobilePagerActive"
+      ref="pagerRef"
+      class="flex-1 min-h-0"
+      @update:pending-index="pendingTabIndex = $event"
+      @update:scroll-progress="pagerScrollProgress = $event"
+    />
+    <main v-else class="flex-1 w-full min-w-0 container mx-auto px-3 sm:px-4 py-5 sm:py-6 mb-20 md:mb-8 max-w-6xl">
       <slot />
     </main>
 
-    <!-- Live Swipe Target Preview (Mobile) -->
-    <div
-      v-if="swipePreview"
-      class="md:hidden pointer-events-none fixed left-1/2 -translate-x-1/2 z-50 px-3.5 py-2 rounded-full bg-brand-700/95 dark:bg-brand-600/95 text-white shadow-xl border border-white/20 backdrop-blur-xs flex items-center gap-2 text-xs font-bold transition-transform duration-75"
-      :style="{
-        bottom: 'calc(env(safe-area-inset-bottom) + 4.75rem)',
-        opacity: Math.max(0.45, swipePreview.progress)
-      }"
-      aria-hidden="true"
-    >
-      <UIcon
-        v-if="swipePreview.direction === 'prev'"
-        name="i-heroicons-chevron-left"
-        class="size-4 shrink-0"
-      />
-      <UIcon :name="swipePreview.targetTab.icon" class="size-4 shrink-0" />
-      <span>{{ swipePreview.targetTab.label }}</span>
-      <UIcon
-        v-if="swipePreview.direction === 'next'"
-        name="i-heroicons-chevron-right"
-        class="size-4 shrink-0"
-      />
-    </div>
-
     <!-- Bottom Nav (Mobile) -->
     <AppBottomNav
-      class="app-shell-bottom-nav md:hidden"
+      class="md:hidden"
       :links="links"
-      :on-navigate="to => navigateWithTransition(to)"
+      :active-index="isMobilePagerActive ? (pendingTabIndex ?? currentTabIndex) : null"
+      :scroll-progress="isMobilePagerActive ? pagerScrollProgress : null"
+      :on-navigate="handleBottomNavClick"
     />
 
     <!-- Footer (Desktop) -->
