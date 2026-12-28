@@ -13,12 +13,14 @@ import {
 } from '~/utils/comprobacion/fuente'
 import {
   CLOUD_FALLBACK_URLS,
+  computeExpectedNavidadNonPedreaPrize,
   fetchSelaeResults,
   mergeDrawHistory,
   normalizeSelaeDraw,
   parseCombinacionGanadoraPage,
   parseElPaisPage,
   parseRssFallback,
+  parseRtveNavidadBlockHtml,
   parseRtvePage,
   parseSpanishDecimal,
   snapLnacDatesToAuthoritative
@@ -901,3 +903,181 @@ describe('fetchSelaeResults cloud fallback integration', () => {
     }
   })
 })
+
+describe('Navidad and El Niño parsing, pedrea helpers, and merge preservation', () => {
+  it('parses Combinación Ganadora Navidad page with 3rd, 4th, 5th prizes and fixed per-décimo prize table', () => {
+    const cgNavidadHtml = `
+      <div class="gameSummaryBlock" data-gametype="loteria-navidad">
+        <span class="sk_fontSize11 fdLoteria-navidad">Martes, 22 diciembre 2026</span>
+        <dl class="numbers plain"><dt>Primer premio</dt><dd>11.076</dd></dl>
+        <dl class="numbers plain"><dt>Segundo premio</dt><dd>41.078</dd></dl>
+        <dl class="numbers plain"><dt>Tercer premio</dt><dd>65.539</dd></dl>
+        <dl class="numbers plain"><dt>Cuartos premios</dt><dd><ul><li>63.042</li><li>83.256</li></ul></dd></dl>
+        <dl class="numbers plain"><dt>Quintos premios</dt><dd><ul><li>9.445</li><li>42.599</li><li>46.081</li><li>54.028</li><li>68.127</li><li>80.438</li><li>91.256</li><li>94.529</li></ul></dd></dl>
+        <table class="escrutinioTable">
+          <tbody>
+            <tr><td>Primer premio</td><td>4.000.000,00 €</td></tr>
+            <tr><td>La pedrea</td><td>1.000,00 €</td></tr>
+          </tbody>
+        </table>
+      </div>
+    `
+    const parsed = parseCombinacionGanadoraPage('LNAC', cgNavidadHtml) as ResultadoLnac[]
+    expect(parsed).toHaveLength(1)
+    const nav = parsed[0]!
+    expect(nav.tipoSorteo).toBe('navidad')
+    expect(nav.precioDecimo).toBe(20)
+    expect(nav.primerPremio).toBe('11076')
+    expect(nav.segundoPremio).toBe('41078')
+    expect(nav.tercerPremio).toBe('65539')
+    expect(nav.cuartosPremios).toEqual(['63042', '83256'])
+    expect(nav.quintosPremios).toEqual(['09445', '42599', '46081', '54028', '68127', '80438', '91256', '94529'])
+    // Fixed per-décimo table prevents 10x per-serie inflation
+    expect(nav.premios?.find(p => p.categoria === '1')?.importe).toBe(400000)
+    expect(nav.premios?.find(p => p.categoria === 'pedrea')?.importe).toBe(100)
+    expect(nav.premios?.find(p => p.categoria === 'reintegro')?.importe).toBe(20)
+  })
+
+  it('parses Combinación Ganadora El Niño page normalizing per-serie amounts when >= 1,000,000', () => {
+    const cgNinoHtml = `
+      <div class="gameSummaryBlock" data-gametype="loteria-nino">
+        <span class="sk_fontSize11 fdLoteria-nino">Miércoles, 06 enero 2027</span>
+        <dl class="numbers plain"><dt>Primer premio</dt><dd>12.345</dd></dl>
+        <dl class="numbers plain"><dt>Segundo premio</dt><dd>54.321</dd></dl>
+        <dl class="numbers plain"><dt>Tercer premio</dt><dd>77.777</dd></dl>
+        <dl class="numbers plain"><dt>Reintegros</dt><dd><ul><li>5</li><li>2</li><li>9</li></ul></dd></dl>
+        <table class="escrutinioTable">
+          <tbody>
+            <tr><td>Primer premio</td><td>2.000.000,00 €</td></tr>
+            <tr><td>Aproximación al 3º premio</td><td>3.100,00 €</td></tr>
+          </tbody>
+        </table>
+      </div>
+    `
+    const parsed = parseCombinacionGanadoraPage('LNAC', cgNinoHtml) as ResultadoLnac[]
+    expect(parsed).toHaveLength(1)
+    const nino = parsed[0]!
+    expect(nino.tipoSorteo).toBe('nino')
+    expect(nino.tercerPremio).toBe('77777')
+    expect(nino.premios?.find(p => p.categoria === '1')?.importe).toBe(200000)
+    expect(nino.premios?.find(p => p.categoria === 'aprox_3')?.importe).toBe(310)
+    expect(nino.premios?.find(p => p.categoria === 'term_3_2')?.importe).toBe(100)
+  })
+
+  it('parses RTVE Navidad block HTML and computes non-pedrea expected prizes', () => {
+    const blockHtml = `
+      <table>
+        <tr><td>5.054</td><td>P</td><td>1.000€</td></tr>
+        <tr><td>5.076</td><td>T</td><td>1.200€</td></tr>
+        <tr><td>5.006</td><td>T</td><td>200€</td></tr>
+        <tr><td>11.076</td><td>G</td><td>4.000.000€</td></tr>
+      </table>
+    `
+    const rows = parseRtveNavidadBlockHtml(blockHtml)
+    expect(rows).toEqual([
+      { numero: '05054', flag: 'P', seriesAmount: 1000 },
+      { numero: '05076', flag: 'T', seriesAmount: 1200 },
+      { numero: '05006', flag: 'T', seriesAmount: 200 },
+      { numero: '11076', flag: 'G', seriesAmount: 4000000 }
+    ])
+
+    const draw = {
+      primerPremio: '11076',
+      segundoPremio: '41078',
+      tercerPremio: '65539',
+      cuartosPremios: ['63042', '83256'],
+      quintosPremios: ['09445']
+    }
+    expect(computeExpectedNavidadNonPedreaPrize('05076', draw)).toBe(120)
+    expect(computeExpectedNavidadNonPedreaPrize('11076', draw)).toBe(400000)
+    expect(computeExpectedNavidadNonPedreaPrize('83256', draw)).toBe(20020)
+    expect(computeExpectedNavidadNonPedreaPrize('11075', draw)).toBe(2100)
+  })
+
+  it('preserves navidad tipoSorteo, major prizes, and pedreas in mergeDrawHistory', () => {
+    const merged = mergeDrawHistory(
+      [
+        {
+          id: 'LNAC_2026-12-22',
+          fecha: '2026-12-22',
+          tipoSorteo: 'navidad',
+          precioDecimo: 20,
+          primerPremio: '11076',
+          segundoPremio: '41078',
+          tercerPremio: '65539',
+          cuartosPremios: ['63042', '83256'],
+          quintosPremios: ['09445'],
+          pedreas: ['05054', '12346'],
+          reintegros: [6],
+          premios: []
+        }
+      ],
+      [
+        {
+          id: 'LNAC_2026-12-22',
+          fecha: '2026-12-22',
+          tipoSorteo: 'extraordinario',
+          precioDecimo: 20,
+          primerPremio: '11076',
+          segundoPremio: '41078',
+          reintegros: [6],
+          premios: []
+        }
+      ],
+      10
+    )
+    const nav = merged.sorteos[0] as ResultadoLnac
+    expect(nav.tipoSorteo).toBe('navidad')
+    expect(nav.tercerPremio).toBe('65539')
+    expect(nav.cuartosPremios).toEqual(['63042', '83256'])
+    expect(nav.quintosPremios).toEqual(['09445'])
+    expect(nav.pedreas).toEqual(['05054', '12346'])
+  })
+
+  it('rejects RTVE Navidad pedrea enrichment when Gordo verification fails', async () => {
+    const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'selae-nav-mismatch-'))
+    const outPath = path.join(tempDir, 'resultados.json')
+    try {
+      let rtveBlockCalled = false
+      const fetchImpl = async (url: string) => {
+        if (url.includes('buscadorSorteos?game_id=LNAC')) {
+          return new Response(
+            JSON.stringify([{
+              id_sorteo: '1332409102',
+              fecha_sorteo: '2026-12-22 10:00:00',
+              dia_semana: 'martes',
+              nombre: 'SORTEO EXTRAORDINARIO DE NAVIDAD',
+              precioDecimo: 20,
+              primerPremio: { decimo: '11076', prize: 40000000 },
+              segundoPremio: { decimo: '41078', prize: 12500000 },
+              tercerPremio: { decimo: '65539', prize: 5000000 },
+              cuartosPremios: [{ decimo: '63042' }, { decimo: '83256' }],
+              quintosPremios: [{ decimo: '09445' }],
+              reintegros: [{ decimo: '6', prize: 2000 }]
+            }]),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url.includes('Loteria_10000.shtml')) {
+          rtveBlockCalled = true
+          return new Response('<table><tr><td>12.345</td><td>G</td><td>4.000.000€</td></tr></table>', { status: 200 })
+        }
+        return new Response('Forbidden', { status: 403 })
+      }
+      const res = await fetchSelaeResults({
+        outPath,
+        retries: 1,
+        now: new Date('2026-12-28T12:00:00Z'),
+        fetchImpl
+      })
+      expect(rtveBlockCalled).toBe(true)
+      expect(res.escrito).toBe(true)
+      const content = JSON.parse(await fs.readFile(outPath, 'utf8'))
+      expect(content.LNAC[0].tipoSorteo).toBe('navidad')
+      expect(content.LNAC[0].pedreas).toBeUndefined()
+    } finally {
+      await fs.rm(tempDir, { recursive: true, force: true })
+    }
+  })
+})
+

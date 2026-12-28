@@ -271,6 +271,10 @@ const handleConfirmClick = (proposal: EnrichedProposal) => {
                   <p v-if="item.draw.nacional" class="text-[11px] text-gray-500 dark:text-gray-400 font-mono">
                     1º: {{ item.draw.nacional.primerPremio }}
                     <template v-if="item.draw.nacional.segundoPremio"> · 2º: {{ item.draw.nacional.segundoPremio }}</template>
+                    <template v-if="item.draw.nacional.tercerPremio"> · 3º: {{ item.draw.nacional.tercerPremio }}</template>
+                    <template v-if="item.draw.nacional.cuartosPremios?.length"> · 4º: {{ item.draw.nacional.cuartosPremios.join(', ') }}</template>
+                    <template v-if="item.draw.nacional.quintosPremios?.length"> · 5º: {{ item.draw.nacional.quintosPremios.join(', ') }}</template>
+                    <template v-if="item.draw.nacional.pedreas?.length"> · Pedrea: {{ item.draw.nacional.pedreas.length }} núm.</template>
                     <template v-if="item.draw.nacional.reintegros.length"> · R: {{ item.draw.nacional.reintegros.join(', ') }}</template>
                   </p>
                 </div>

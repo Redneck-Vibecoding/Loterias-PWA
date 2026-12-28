@@ -5,6 +5,7 @@ import type {
   Sorteo
 } from '../../types/sorteo'
 import { sorteosRepo } from '../sorteosRepo'
+import { NACIONAL_PRIZE_PRESETS } from './reglas'
 
 export type CodigoJuegoSelae = 'LNAC' | 'LAPR' | 'BONO' | 'EMIL'
 
@@ -25,10 +26,14 @@ export interface ResultadoBaseSelae {
 
 export interface ResultadoLnac extends ResultadoBaseSelae {
   nombre?: string
-  tipoSorteo?: 'jueves' | 'sabado' | 'extraordinario' | string
+  tipoSorteo?: 'jueves' | 'sabado' | 'extraordinario' | 'navidad' | 'nino' | string
   precioDecimo?: number
   primerPremio: string
   segundoPremio?: string
+  tercerPremio?: string
+  cuartosPremios?: string[]
+  quintosPremios?: string[]
+  pedreas?: string[]
   fraccionEspecial?: number
   serieEspecial?: number
   extracciones4?: string[]
@@ -151,10 +156,46 @@ export function mapSelaeDrawToSorteo(
 
     const segundoRaw = typeof rec.segundoPremio === 'string' ? rec.segundoPremio.trim() : ''
     const segundoPremio = /^\d{5}$/.test(segundoRaw) ? segundoRaw : undefined
+    const tercerRaw = typeof rec.tercerPremio === 'string' ? rec.tercerPremio.trim() : ''
+    const tercerPremio = /^\d{5}$/.test(tercerRaw) ? tercerRaw : undefined
+    const filterFiveDigits = (value: unknown): string[] | undefined => {
+      if (!Array.isArray(value)) return undefined
+      const filtered = value.map(item => String(item).trim()).filter(token => /^\d{5}$/.test(token))
+      return filtered.length > 0 ? filtered : undefined
+    }
+    const cuartosPremios = filterFiveDigits(rec.cuartosPremios)
+    const quintosPremios = filterFiveDigits(rec.quintosPremios)
+    const pedreas = filterFiveDigits(rec.pedreas)
+    const rawTipoSorteo = typeof rec.tipoSorteo === 'string' ? rec.tipoSorteo.trim() : undefined
+
+    const isNavidadDraw = rawTipoSorteo === 'navidad'
+      || fecha.endsWith('-12-22')
+      || Boolean(cuartosPremios?.length || quintosPremios?.length || pedreas?.length)
+
+    let resolvedPremios = premios
+    if (isNavidadDraw) {
+      const seen = new Set(premios.map(p => p.categoria))
+      const missing: PremioCategoria[] = []
+      for (const [categoria, importe] of Object.entries(NACIONAL_PRIZE_PRESETS.navidad.premios)) {
+        if (!seen.has(categoria)) {
+          missing.push({ categoria, importe })
+        }
+      }
+      if (missing.length > 0) {
+        resolvedPremios = [...premios, ...missing]
+      }
+    }
+
+    const tipoSorteo = isNavidadDraw ? 'navidad' : rawTipoSorteo
 
     const nacional: DatosSorteoNacional = {
+      ...(tipoSorteo ? { tipoSorteo } : {}),
       primerPremio,
       segundoPremio,
+      ...(tercerPremio ? { tercerPremio } : {}),
+      ...(cuartosPremios ? { cuartosPremios } : {}),
+      ...(quintosPremios ? { quintosPremios } : {}),
+      ...(pedreas ? { pedreas } : {}),
       fraccionEspecial: typeof rec.fraccionEspecial === 'number' ? rec.fraccionEspecial : undefined,
       serieEspecial: typeof rec.serieEspecial === 'number' ? rec.serieEspecial : undefined,
       extracciones4: Array.isArray(rec.extracciones4) ? rec.extracciones4.map(String) : [],
@@ -166,7 +207,8 @@ export function mapSelaeDrawToSorteo(
 
     const numeros = [
       Number(primerPremio),
-      ...(segundoPremio ? [Number(segundoPremio)] : [])
+      ...(segundoPremio ? [Number(segundoPremio)] : []),
+      ...(tercerPremio ? [Number(tercerPremio)] : [])
     ]
 
     return {
@@ -176,11 +218,11 @@ export function mapSelaeDrawToSorteo(
         fecha,
         numeros,
         nacional,
-        premios,
+        premios: resolvedPremios,
         origen: 'remoto',
         actualizadoEn
       },
-      meta
+      meta: tipoSorteo && !meta.tipoSorteo ? { ...meta, tipoSorteo } : meta
     }
   }
 

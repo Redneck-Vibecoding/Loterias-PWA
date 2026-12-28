@@ -13,8 +13,13 @@ export interface PremioCategoria {
 
 /** Draw-specific winning data for Lotería Nacional. */
 export interface DatosSorteoNacional {
+  tipoSorteo?: 'jueves' | 'sabado' | 'extraordinario' | 'navidad' | 'nino' | string
   primerPremio: string
   segundoPremio?: string
+  tercerPremio?: string
+  cuartosPremios?: string[]
+  quintosPremios?: string[]
+  pedreas?: string[]
   fraccionEspecial?: number
   serieEspecial?: number
   extracciones4?: string[]

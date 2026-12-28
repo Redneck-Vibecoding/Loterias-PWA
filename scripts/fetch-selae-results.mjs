@@ -31,7 +31,10 @@ export const CLOUD_FALLBACK_URLS = {
     rtve: 'https://www.rtve.es/loterias/loteria-nacional/',
     elPais: 'https://servicios.elpais.com/sorteos/loteria-nacional/index.html',
     combinacionGanadoraHistory: 'https://www.combinacionganadora.com/loteria-nacional/resultados/',
-    combinacionGanadoraLatest: 'https://www.combinacionganadora.com/loteria-nacional/'
+    combinacionGanadoraLatest: 'https://www.combinacionganadora.com/loteria-nacional/',
+    combinacionGanadoraNavidad: 'https://www.combinacionganadora.com/loteria-navidad/',
+    combinacionGanadoraNino: 'https://www.combinacionganadora.com/loteria-nino/',
+    rtveNavidadBlockBase: 'https://www.rtve.es/loterias/loteria-navidad/'
   },
   LAPR: {
     rtve: 'https://www.rtve.es/loterias/loteria-primitiva/',
@@ -93,6 +96,49 @@ const PREMIOS_ESTANDAR_LNAC = {
       extraccion_3: 30,
       extraccion_2: 12,
       reintegro: 6
+    }
+  },
+  navidad: {
+    precioDecimo: 20,
+    premios: {
+      '1': 400000,
+      '2': 125000,
+      '3': 50000,
+      '4': 20000,
+      '5': 6000,
+      aprox_1: 2000,
+      aprox_2: 1250,
+      aprox_3: 960,
+      centena_1: 100,
+      centena_2: 100,
+      centena_3: 100,
+      centena_4: 100,
+      term_2_1: 100,
+      term_2_2: 100,
+      term_2_3: 100,
+      pedrea: 100,
+      reintegro: 20
+    }
+  },
+  nino: {
+    precioDecimo: 20,
+    premios: {
+      '1': 200000,
+      '2': 75000,
+      '3': 25000,
+      aprox_1: 1000,
+      aprox_2: 500,
+      aprox_3: 310,
+      centena_1: 100,
+      centena_2: 100,
+      centena_3: 100,
+      term_3_1: 100,
+      term_3_2: 100,
+      term_2_1: 100,
+      extraccion_4: 350,
+      extraccion_3: 100,
+      extraccion_2: 40,
+      reintegro: 20
     }
   }
 }
@@ -250,6 +296,20 @@ const clasificarTipoSorteoLnac = (raw, fechaIso, precioDecimo) => {
   const dia = quitarAcentos(String(raw?.dia_semana ?? obtenerDiaSemanaEs(fechaIso))).toLowerCase()
 
   if (
+    raw?.tipoSorteo === 'navidad'
+    || nombreNorm.includes('NAVIDAD')
+    || fechaIso.endsWith('-12-22')
+  ) {
+    return 'navidad'
+  }
+  if (
+    raw?.tipoSorteo === 'nino'
+    || nombreNorm.includes('NINO')
+    || fechaIso.endsWith('-01-06')
+  ) {
+    return 'nino'
+  }
+  if (
     raw?.tipoSorteo === 'extraordinario'
     || nombreNorm.includes('EXTRAORDINARIO')
     || nombreNorm.includes('ESPECIAL')
@@ -300,6 +360,15 @@ const construirPremiosLnac = (raw, tipoSorteo, precioDecimo) => {
   if (typeof raw?.segundoPremio?.prize === 'number' && raw.segundoPremio.prize > 0) {
     asignar('2', raw.segundoPremio.prize / 100)
   }
+  if (typeof raw?.tercerPremio?.prize === 'number' && raw.tercerPremio.prize > 0) {
+    asignar('3', raw.tercerPremio.prize / 100)
+  }
+
+  const p4Mayor = raw?.cuartosPremios?.[0]?.prize
+  if (typeof p4Mayor === 'number' && p4Mayor > 0) asignar('4', p4Mayor / 100)
+
+  const p5Mayor = raw?.quintosPremios?.[0]?.prize
+  if (typeof p5Mayor === 'number' && p5Mayor > 0) asignar('5', p5Mayor / 100)
 
   const p4 = raw?.extraccionesDeCuatroCifras?.[0]?.prize
   if (typeof p4 === 'number' && p4 > 0) asignar('extraccion_4', p4 / 100)
@@ -322,14 +391,22 @@ const construirPremiosLnac = (raw, tipoSorteo, precioDecimo) => {
       if (tipo.includes('especial')) asignar('especial', imp)
       else if (/^1/.test(tipo)) asignar('1', imp)
       else if (/^2/.test(tipo)) asignar('2', imp)
+      else if (/^3|tercer/.test(tipo)) asignar('3', imp)
+      else if (/^4|cuarto/.test(tipo)) asignar('4', imp)
+      else if (/^5|quinto/.test(tipo)) asignar('5', imp)
+      else if (tipo.includes('pedrea')) asignar('pedrea', imp)
       else if (tipo.includes('reintegro')) asignar('reintegro', imp)
     }
   }
 
-  // Completar categorías secundarias oficiales en sorteos ordinarios de jueves (3 €) y sábado (6 €)
-  const plantilla = tipoSorteo === 'jueves'
-    ? PREMIOS_ESTANDAR_LNAC.jueves
-    : (tipoSorteo === 'sabado' && (!precioDecimo || precioDecimo === 6) ? PREMIOS_ESTANDAR_LNAC.sabado : null)
+  // Completar categorías oficiales estándar en jueves (3 €), sábado (6 €), Navidad (20 €) y El Niño (20 €)
+  const plantilla = tipoSorteo === 'navidad'
+    ? PREMIOS_ESTANDAR_LNAC.navidad
+    : (tipoSorteo === 'nino'
+        ? PREMIOS_ESTANDAR_LNAC.nino
+        : (tipoSorteo === 'jueves'
+            ? PREMIOS_ESTANDAR_LNAC.jueves
+            : (tipoSorteo === 'sabado' && (!precioDecimo || precioDecimo === 6) ? PREMIOS_ESTANDAR_LNAC.sabado : null)))
 
   if (plantilla) {
     for (const [cat, importe] of Object.entries(plantilla.premios)) {
@@ -366,9 +443,17 @@ export function normalizeSelaeDraw(gameCode, raw) {
     const p2Raw = String(raw.segundoPremio?.decimo ?? raw.segundoPremio ?? '').trim()
     const segundoPremio = /^\d{1,5}$/.test(p2Raw) ? p2Raw.padStart(5, '0') : undefined
     if (segundoPremio !== undefined && (!/^\d{5}$/.test(segundoPremio) || segundoPremio === primerPremio)) {
-      // Si el 2º premio es inválido o coincide con el 1º, se descarta el campo opcional para no bloquear el sorteo
+      // Si el 2º premio es inválido o coincide con el 1º, se descarta el sorteo inválido
       return null
     }
+
+    const p3Raw = String(raw.tercerPremio?.decimo ?? raw.tercerPremio ?? '').trim()
+    const tercerPremioCandidate = /^\d{1,5}$/.test(p3Raw) ? p3Raw.padStart(5, '0') : undefined
+    const tercerPremio = tercerPremioCandidate
+      && tercerPremioCandidate !== primerPremio
+      && tercerPremioCandidate !== segundoPremio
+      ? tercerPremioCandidate
+      : undefined
 
     const fraccionRaw = raw.premioEspecial?.fraccion ?? raw.fraccionEspecial
     const serieRaw = raw.premioEspecial?.serie ?? raw.serieEspecial
@@ -378,16 +463,20 @@ export function normalizeSelaeDraw(gameCode, raw) {
       fraccion !== undefined && fraccion >= 1 && fraccion <= 10
       && serie !== undefined && serie >= 1 && serie <= 999
 
-    const precioDecimo = typeof raw.precioDecimo === 'number' && Number.isFinite(raw.precioDecimo) && raw.precioDecimo > 0
+    const rawPrecioDecimo = typeof raw.precioDecimo === 'number' && Number.isFinite(raw.precioDecimo) && raw.precioDecimo > 0
       ? redondear2(raw.precioDecimo)
       : undefined
 
-    const tipoSorteo = clasificarTipoSorteoLnac(raw, fecha, precioDecimo)
+    const tipoSorteo = clasificarTipoSorteoLnac(raw, fecha, rawPrecioDecimo)
+    const precioDecimo = rawPrecioDecimo ?? ((tipoSorteo === 'navidad' || tipoSorteo === 'nino') ? 20 : undefined)
     const nombre = String(raw.nombre ?? '')
       .replace(/[\r\n]+/g, ' ')
       .replace(/\s+/g, ' ')
       .trim() || undefined
 
+    const cuartosPremios = extraerListaCifrasLnac(raw.cuartosPremios, 5)
+    const quintosPremios = extraerListaCifrasLnac(raw.quintosPremios, 5)
+    const pedreas = extraerListaCifrasLnac(raw.pedreas, 5)
     const extracciones4 = extraerListaCifrasLnac(raw.extraccionesDeCuatroCifras ?? raw.extracciones4, 4)
     const extracciones3 = extraerListaCifrasLnac(raw.extraccionesDeTresCifras ?? raw.extracciones3, 3)
     const extracciones2 = extraerListaCifrasLnac(raw.extraccionesDeDosCifras ?? raw.extracciones2, 2)
@@ -415,6 +504,10 @@ export function normalizeSelaeDraw(gameCode, raw) {
       ...(precioDecimo !== undefined ? { precioDecimo } : {}),
       primerPremio,
       ...(segundoPremio ? { segundoPremio } : {}),
+      ...(tercerPremio ? { tercerPremio } : {}),
+      ...(cuartosPremios.length > 0 ? { cuartosPremios } : {}),
+      ...(quintosPremios.length > 0 ? { quintosPremios } : {}),
+      ...(pedreas.length > 0 ? { pedreas } : {}),
       ...(tieneEspecialValido ? { fraccionEspecial: fraccion, serieEspecial: serie } : {}),
       extracciones4,
       extracciones3,
@@ -584,7 +677,22 @@ const combinarSorteos = (existente, entrante) => {
   const precioDecimo = pickPositiveNumber(entrante.precioDecimo, existente.precioDecimo)
 
   let tipoSorteo
-  if (
+  const isNavidad = existente.tipoSorteo === 'navidad'
+    || entrante.tipoSorteo === 'navidad'
+    || (typeof entrante.fecha === 'string' && entrante.fecha.endsWith('-12-22'))
+    || (typeof existente.fecha === 'string' && existente.fecha.endsWith('-12-22'))
+  const isNino = !isNavidad && (
+    existente.tipoSorteo === 'nino'
+    || entrante.tipoSorteo === 'nino'
+    || (typeof entrante.fecha === 'string' && entrante.fecha.endsWith('-01-06'))
+    || (typeof existente.fecha === 'string' && existente.fecha.endsWith('-01-06'))
+  )
+
+  if (isNavidad) {
+    tipoSorteo = 'navidad'
+  } else if (isNino) {
+    tipoSorteo = 'nino'
+  } else if (
     (typeof precioDecimo === 'number' && precioDecimo > 6)
     || existente.tipoSorteo === 'extraordinario'
     || entrante.tipoSorteo === 'extraordinario'
@@ -595,6 +703,7 @@ const combinarSorteos = (existente, entrante) => {
   }
 
   const segundoPremio = pickNonEmptyString(entrante.segundoPremio, existente.segundoPremio)
+  const tercerPremio = pickNonEmptyString(entrante.tercerPremio, existente.tercerPremio)
   const hasIncomingSpecial = entrante.fraccionEspecial !== undefined && entrante.serieEspecial !== undefined
   const hasExistingSpecial = existente.fraccionEspecial !== undefined && existente.serieEspecial !== undefined
   const fraccionEspecial = hasIncomingSpecial
@@ -619,6 +728,16 @@ const combinarSorteos = (existente, entrante) => {
   if (tipoSorteo !== undefined) merged.tipoSorteo = tipoSorteo
   if (precioDecimo !== undefined) merged.precioDecimo = precioDecimo
   if (segundoPremio !== undefined) merged.segundoPremio = segundoPremio
+  if (tercerPremio !== undefined) merged.tercerPremio = tercerPremio
+  if (Array.isArray(existente.cuartosPremios) || Array.isArray(entrante.cuartosPremios)) {
+    merged.cuartosPremios = pickRicherArray(existente.cuartosPremios, entrante.cuartosPremios)
+  }
+  if (Array.isArray(existente.quintosPremios) || Array.isArray(entrante.quintosPremios)) {
+    merged.quintosPremios = pickRicherArray(existente.quintosPremios, entrante.quintosPremios)
+  }
+  if (Array.isArray(existente.pedreas) || Array.isArray(entrante.pedreas)) {
+    merged.pedreas = pickRicherArray(existente.pedreas, entrante.pedreas)
+  }
   if (fraccionEspecial !== undefined && serieEspecial !== undefined) {
     merged.fraccionEspecial = fraccionEspecial
     merged.serieEspecial = serieEspecial
@@ -767,17 +886,26 @@ const resolveLnacTableCategory = (rawLabel) => {
 
   if (!label) return null
   if (label.includes('especial')) return 'especial'
+  if (label.includes('pedrea')) return 'pedrea'
   if (/anterior\s+y\s+posterior.*(?:1|primer)/.test(label) || /aproximacion.*(?:1|primer)/.test(label)) {
     return 'aprox_1'
   }
   if (/anterior\s+y\s+posterior.*(?:2|segundo)/.test(label) || /aproximacion.*(?:2|segundo)/.test(label)) {
     return 'aprox_2'
   }
+  if (/anterior\s+y\s+posterior.*(?:3|tercer)/.test(label) || /aproximacion.*(?:3|tercer)/.test(label)) {
+    return 'aprox_3'
+  }
   if (/centena.*(?:1|primer)/.test(label)) return 'centena_1'
   if (/centena.*(?:2|segundo)/.test(label)) return 'centena_2'
+  if (/centena.*(?:3|tercer)/.test(label)) return 'centena_3'
+  if (/centena.*(?:4|cuarto)/.test(label)) return 'centena_4'
   if (/(?:cuatro|4)\s+ultimas\s+cifras.*(?:1|primer)/.test(label)) return 'term_4_1'
   if (/(?:tres|3)\s+ultimas\s+cifras.*(?:1|primer)/.test(label)) return 'term_3_1'
+  if (/(?:tres|3)\s+ultimas\s+cifras.*(?:2|segundo)/.test(label)) return 'term_3_2'
   if (/(?:dos|2)\s+ultimas\s+cifras.*(?:1|primer)/.test(label)) return 'term_2_1'
+  if (/(?:dos|2)\s+ultimas\s+cifras.*(?:2|segundo)/.test(label)) return 'term_2_2'
+  if (/(?:dos|2)\s+ultimas\s+cifras.*(?:3|tercer)/.test(label)) return 'term_2_3'
   if (/(?:cuatro|4)\s+ultimas\s+cifras/.test(label) || /extraccion\s+de\s+4\s+cifras/.test(label)) {
     return 'extraccion_4'
   }
@@ -790,6 +918,9 @@ const resolveLnacTableCategory = (rawLabel) => {
   if (label.includes('reintegro')) return 'reintegro'
   if (label.includes('primer premio') || /^1(?:er|º|°|o)?\s+premio/.test(label)) return '1'
   if (label.includes('segundo premio') || /^2(?:do|º|°|o)?\s+premio/.test(label)) return '2'
+  if (label.includes('tercer premio') || /^3(?:er|º|°|o)?\s+premio/.test(label)) return '3'
+  if (label.includes('cuarto premio') || label.includes('cuartos premios') || /^4(?:to|º|°|o)?\s+premio/.test(label)) return '4'
+  if (label.includes('quinto premio') || label.includes('quintos premios') || /^5(?:to|º|°|o)?\s+premio/.test(label)) return '5'
   return null
 }
 
@@ -835,6 +966,26 @@ const resolveFallbackCategory = (gameCode, rawCategory) => {
 }
 
 const mergeLnacStandardPrizes = (parsedPrizesMap, tipoSorteo, precioDecimo) => {
+  if (tipoSorteo === 'navidad') {
+    // Navidad per-décimo prize amounts are fixed by SELAE; avoid 10x per-serie scraping errors.
+    return Object.entries(PREMIOS_ESTANDAR_LNAC.navidad.premios).map(([categoria, importe]) => ({ categoria, importe }))
+  }
+
+  if (tipoSorteo === 'nino') {
+    const mergedMap = new Map()
+    const p1 = parsedPrizesMap.get('1')
+    const divisor = typeof p1 === 'number' && p1 >= 1000000 ? 10 : 1
+    for (const [cat, amount] of parsedPrizesMap.entries()) {
+      mergedMap.set(cat, redondear2(amount / divisor))
+    }
+    for (const [cat, amount] of Object.entries(PREMIOS_ESTANDAR_LNAC.nino.premios)) {
+      if (!mergedMap.has(cat)) {
+        mergedMap.set(cat, amount)
+      }
+    }
+    return Array.from(mergedMap.entries()).map(([categoria, importe]) => ({ categoria, importe }))
+  }
+
   const isStandardOrdinary =
     tipoSorteo === 'jueves'
     || (tipoSorteo === 'sabado' && (!precioDecimo || precioDecimo === 6))
@@ -919,6 +1070,21 @@ const parseLnacPrizeTable = (tableHtml, fechaIso) => {
   return { premios, precioDecimo }
 }
 
+const extractFiveDigitTokens = (ddHtml, liValues) => {
+  if (liValues.length > 0) {
+    return liValues
+      .map(v => v.replace(/\D+/g, ''))
+      .filter(v => /^\d{1,5}$/.test(v))
+      .map(v => v.padStart(5, '0'))
+  }
+  const text = decodeHtmlEntities(ddHtml)
+  const matches = text.match(/\b\d{1,2}\.?\d{3}\b/g) ?? text.match(/\b\d{5}\b/g) ?? []
+  return matches
+    .map(m => m.replace(/\D+/g, ''))
+    .filter(v => /^\d{1,5}$/.test(v))
+    .map(v => v.padStart(5, '0'))
+}
+
 /**
  * Parses a public Combinación Ganadora page (latest draw page or /resultados/ listing).
  * Only the first escrutinioTable per block is parsed so auxiliary Joker/Millón tables are ignored.
@@ -944,6 +1110,9 @@ export function parseCombinacionGanadoraPage(gameCode, html) {
     if (gameCode === 'LNAC') {
       let primerPremio = ''
       let segundoPremio
+      let tercerPremio
+      let cuartosPremios = []
+      let quintosPremios = []
       let fraccionEspecial
       let serieEspecial
       let extracciones4 = []
@@ -966,6 +1135,14 @@ export function parseCombinacionGanadoraPage(gameCode, html) {
           const rawVal = (liValues[0] ?? decodeHtmlEntities(ddHtml)).replace(/[.\s]/g, '')
           const digitsMatch = rawVal.match(/\d{1,5}/)
           if (digitsMatch) segundoPremio = digitsMatch[0]
+        } else if (label.includes('tercer premio')) {
+          const rawVal = (liValues[0] ?? decodeHtmlEntities(ddHtml)).replace(/[.\s]/g, '')
+          const digitsMatch = rawVal.match(/\d{1,5}/)
+          if (digitsMatch) tercerPremio = digitsMatch[0]
+        } else if (label.includes('cuarto premio') || label.includes('cuartos premios')) {
+          cuartosPremios = [...cuartosPremios, ...extractFiveDigitTokens(ddHtml, liValues)]
+        } else if (label.includes('quinto premio') || label.includes('quintos premios')) {
+          quintosPremios = [...quintosPremios, ...extractFiveDigitTokens(ddHtml, liValues)]
         } else if (label === 'serie') {
           const num = Number.parseInt(decodeHtmlEntities(ddHtml).replace(/\D+/g, ''), 10)
           if (Number.isInteger(num)) serieEspecial = num
@@ -994,6 +1171,9 @@ export function parseCombinacionGanadoraPage(gameCode, html) {
         fecha_sorteo: fecha,
         primerPremio,
         ...(segundoPremio ? { segundoPremio } : {}),
+        ...(tercerPremio ? { tercerPremio } : {}),
+        ...(cuartosPremios.length > 0 ? { cuartosPremios } : {}),
+        ...(quintosPremios.length > 0 ? { quintosPremios } : {}),
         ...(fraccionEspecial !== undefined && serieEspecial !== undefined
           ? { fraccionEspecial, serieEspecial }
           : {}),
@@ -1374,7 +1554,11 @@ export function snapLnacDatesToAuthoritative(candidateDraws, authoritativeDraws)
     }
 
     const snappedDiaNorm = quitarAcentos(snappedDia).toLowerCase()
-    if (candidate.tipoSorteo && (matchedAuth.tipoSorteo === 'extraordinario' || (snappedDiaNorm !== 'jueves' && snappedDiaNorm !== 'sabado'))) {
+    if (matchedAuth.tipoSorteo === 'navidad' || matchedAuth.fecha.endsWith('-12-22')) {
+      snapped.tipoSorteo = 'navidad'
+    } else if (matchedAuth.tipoSorteo === 'nino' || matchedAuth.fecha.endsWith('-01-06')) {
+      snapped.tipoSorteo = 'nino'
+    } else if (candidate.tipoSorteo && (matchedAuth.tipoSorteo === 'extraordinario' || (snappedDiaNorm !== 'jueves' && snappedDiaNorm !== 'sabado'))) {
       snapped.tipoSorteo = 'extraordinario'
     }
 
@@ -1532,8 +1716,194 @@ async function readResponseTextWithCharset(response) {
   return await response.text()
 }
 
+const isDateInWindow = (date, startMonth, startDay, endMonth, endDay) => {
+  if (!(date instanceof Date) || Number.isNaN(date.getTime())) return false
+  const md = (date.getUTCMonth() + 1) * 100 + date.getUTCDate()
+  const start = startMonth * 100 + startDay
+  const end = endMonth * 100 + endDay
+  return start <= end ? (md >= start && md <= end) : (md >= start || md <= end)
+}
+
+/**
+ * Computes the expected non-pedrea per-décimo prize for a 5-digit Navidad number.
+ */
+export function computeExpectedNavidadNonPedreaPrize(numStr, draw) {
+  if (!/^\d{5}$/.test(numStr) || !draw || typeof draw !== 'object') return 0
+  const p1 = typeof draw.primerPremio === 'string' && /^\d{5}$/.test(draw.primerPremio) ? draw.primerPremio : ''
+  if (!p1) return 0
+  const p2 = typeof draw.segundoPremio === 'string' && /^\d{5}$/.test(draw.segundoPremio) ? draw.segundoPremio : ''
+  const p3 = typeof draw.tercerPremio === 'string' && /^\d{5}$/.test(draw.tercerPremio) ? draw.tercerPremio : ''
+  const cuartos = Array.isArray(draw.cuartosPremios) ? draw.cuartosPremios.filter(q => /^\d{5}$/.test(q)) : []
+  const quintos = new Set(Array.isArray(draw.quintosPremios) ? draw.quintosPremios.filter(q => /^\d{5}$/.test(q)) : [])
+  const premios = PREMIOS_ESTANDAR_LNAC.navidad.premios
+
+  const num = Number(numStr)
+  let total = 0
+  let exactFirst = false
+
+  if (numStr === p1) {
+    exactFirst = true
+    total += premios['1']
+  } else {
+    const p1Num = Number(p1)
+    if (num === (p1Num + 99999) % 100000 || num === (p1Num + 1) % 100000) total += premios.aprox_1
+    if (numStr.slice(0, 3) === p1.slice(0, 3)) total += premios.centena_1
+    if (numStr.slice(3) === p1.slice(3)) total += premios.term_2_1
+  }
+
+  if (p2) {
+    if (numStr === p2) {
+      total += premios['2']
+    } else {
+      const p2Num = Number(p2)
+      if (num === (p2Num + 99999) % 100000 || num === (p2Num + 1) % 100000) total += premios.aprox_2
+      if (numStr.slice(0, 3) === p2.slice(0, 3)) total += premios.centena_2
+      if (numStr.slice(3) === p2.slice(3)) total += premios.term_2_2
+    }
+  }
+
+  if (p3) {
+    if (numStr === p3) {
+      total += premios['3']
+    } else {
+      const p3Num = Number(p3)
+      if (num === (p3Num + 99999) % 100000 || num === (p3Num + 1) % 100000) total += premios.aprox_3
+      if (numStr.slice(0, 3) === p3.slice(0, 3)) total += premios.centena_3
+      if (numStr.slice(3) === p3.slice(3)) total += premios.term_2_3
+    }
+  }
+
+  if (cuartos.includes(numStr)) total += premios['4']
+  for (const q of cuartos) {
+    if (numStr !== q && numStr.slice(0, 3) === q.slice(0, 3)) total += premios.centena_4
+  }
+
+  if (quintos.has(numStr)) total += premios['5']
+
+  if (!exactFirst && numStr.slice(-1) === p1.slice(-1)) {
+    total += premios.reintegro
+  }
+
+  return total
+}
+
+/**
+ * Parses an RTVE Navidad 5000-number HTML block (e.g. Loteria_05000.shtml).
+ * Extracts { numero, flag, seriesAmount } rows.
+ */
+export function parseRtveNavidadBlockHtml(html) {
+  if (typeof html !== 'string' || !html) return []
+  const rows = []
+  const seen = new Set()
+
+  for (const rowMatch of html.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)) {
+    const cells = [...rowMatch[1].matchAll(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/gi)]
+      .map(cell => decodeHtmlEntities(cell[1]))
+    if (cells.length < 3) continue
+
+    const numRaw = cells[0].replace(/[.\s]/g, '')
+    if (!/^\d{1,5}$/.test(numRaw)) continue
+    const numero = numRaw.padStart(5, '0')
+    if (seen.has(numero)) continue
+
+    const flag = cells[1].trim().toUpperCase()
+    const seriesAmount = parseSpanishDecimal(cells[2])
+    if (seriesAmount === null || seriesAmount <= 0) continue
+
+    seen.add(numero)
+    rows.push({ numero, flag, seriesAmount })
+  }
+
+  return rows
+}
+
+async function fetchRtveNavidadPedreas(draw, blockBaseUrl, options = {}) {
+  if (!draw || !/^\d{5}$/.test(draw.primerPremio || '') || !blockBaseUrl) {
+    return null
+  }
+  const normalizedBase = blockBaseUrl.endsWith('/') ? blockBaseUrl : `${blockBaseUrl}/`
+  const fetchHtml = async (url) => {
+    const res = await fetchConReintentos(url, {
+      retries: Math.max(1, options.retries ?? 2),
+      timeoutMs: options.timeoutMs ?? 15000,
+      fetchImpl: options.fetchImpl ?? fetch,
+      headers: CLOUD_HTML_HEADERS
+    })
+    return await readResponseTextWithCharset(res)
+  }
+
+  const p1BlockStart = Math.floor(Number(draw.primerPremio) / 5000) * 5000
+  const verifyUrl = `${normalizedBase}Loteria_${String(p1BlockStart).padStart(5, '0')}.shtml`
+  let verifyRows = []
+  try {
+    verifyRows = parseRtveNavidadBlockHtml(await fetchHtml(verifyUrl))
+  } catch (error) {
+    console.warn(`[SELAE][LNAC] RTVE Navidad verification block failed (${error.message}).`)
+    return null
+  }
+
+  const p1Row = verifyRows.find(row => row.numero === draw.primerPremio)
+  if (!p1Row || p1Row.seriesAmount < 4000000) {
+    console.warn(`[SELAE][LNAC] RTVE Navidad block did not verify Gordo ${draw.primerPremio}; skipping pedreas.`)
+    return null
+  }
+
+  const allBlockStarts = Array.from({ length: 20 }, (_, i) => i * 5000)
+  const blockRowsMap = new Map([[p1BlockStart, verifyRows]])
+  const remainingStarts = allBlockStarts.filter(start => start !== p1BlockStart)
+
+  const concurrency = 4
+  for (let i = 0; i < remainingStarts.length; i += concurrency) {
+    const batch = remainingStarts.slice(i, i + concurrency)
+    const results = await Promise.allSettled(
+      batch.map(async (start) => {
+        const url = `${normalizedBase}Loteria_${String(start).padStart(5, '0')}.shtml`
+        const html = await fetchHtml(url)
+        return { start, rows: parseRtveNavidadBlockHtml(html) }
+      })
+    )
+    for (const entry of results) {
+      if (entry.status === 'fulfilled') {
+        blockRowsMap.set(entry.value.start, entry.value.rows)
+      }
+    }
+  }
+
+  if (blockRowsMap.size < 20) {
+    console.warn(`[SELAE][LNAC] Only fetched ${blockRowsMap.size}/20 RTVE Navidad blocks; skipping incomplete pedreas.`)
+    return null
+  }
+
+  const exactMajor = new Set([
+    draw.primerPremio,
+    ...(draw.segundoPremio ? [draw.segundoPremio] : []),
+    ...(draw.tercerPremio ? [draw.tercerPremio] : []),
+    ...(Array.isArray(draw.cuartosPremios) ? draw.cuartosPremios : []),
+    ...(Array.isArray(draw.quintosPremios) ? draw.quintosPremios : [])
+  ])
+
+  const pedreasSet = new Set()
+  for (const rows of blockRowsMap.values()) {
+    for (const row of rows) {
+      if (exactMajor.has(row.numero)) continue
+      const expected = computeExpectedNavidadNonPedreaPrize(row.numero, draw)
+      const perDecimo = Math.round(row.seriesAmount / 10)
+      if (row.flag === 'P' || (perDecimo - expected) >= 100) {
+        pedreasSet.add(row.numero)
+      }
+    }
+  }
+
+  if (pedreasSet.size < 1700 || pedreasSet.size > 1850) {
+    console.warn(`[SELAE][LNAC] Unexpected pedrea count (${pedreasSet.size}); skipping pedreas update.`)
+    return null
+  }
+
+  return Array.from(pedreasSet).sort()
+}
+
 async function fetchCloudFallbackDraws(gameCode, previousDraws, options = {}) {
-  const { timeoutMs, retries, fetchImpl, cloudUrls } = options
+  const { timeoutMs, retries, fetchImpl, cloudUrls, now } = options
   const defaultUrls = CLOUD_FALLBACK_URLS[gameCode]
   const overrideUrls = cloudUrls?.[gameCode] ?? {}
   const urls = {
@@ -1544,7 +1914,13 @@ async function fetchCloudFallbackDraws(gameCode, previousDraws, options = {}) {
       : defaultUrls.combinacionGanadoraHistory,
     combinacionGanadoraLatest: overrideUrls.combinacionGanadoraLatest !== undefined
       ? overrideUrls.combinacionGanadoraLatest
-      : defaultUrls.combinacionGanadoraLatest
+      : defaultUrls.combinacionGanadoraLatest,
+    combinacionGanadoraNavidad: overrideUrls.combinacionGanadoraNavidad !== undefined
+      ? overrideUrls.combinacionGanadoraNavidad
+      : defaultUrls.combinacionGanadoraNavidad,
+    combinacionGanadoraNino: overrideUrls.combinacionGanadoraNino !== undefined
+      ? overrideUrls.combinacionGanadoraNino
+      : defaultUrls.combinacionGanadoraNino
   }
 
   const fetchHtml = async (url) => {
@@ -1561,6 +1937,8 @@ async function fetchCloudFallbackDraws(gameCode, previousDraws, options = {}) {
   let elPaisDraws = []
   let cgHistoryDraws = []
   let cgLatestDraws = []
+  let cgNavidadDraws = []
+  let cgNinoDraws = []
 
   if (urls.rtve) {
     try {
@@ -1608,9 +1986,39 @@ async function fetchCloudFallbackDraws(gameCode, previousDraws, options = {}) {
     }
   }
 
+  if (gameCode === 'LNAC') {
+    const hasNavidadDraw = authoritativeLnacDraws.some(
+      d => d?.tipoSorteo === 'navidad' || (typeof d?.fecha === 'string' && d.fecha.endsWith('-12-22'))
+    )
+    const inNavidadSeason = isDateInWindow(now, 12, 22, 2, 15)
+    if (urls.combinacionGanadoraNavidad && (hasNavidadDraw || inNavidadSeason)) {
+      try {
+        const html = await fetchHtml(urls.combinacionGanadoraNavidad)
+        const parsed = parseCombinacionGanadoraPage('LNAC', html)
+        cgNavidadDraws = snapLnacDatesToAuthoritative(parsed, authoritativeLnacDraws)
+      } catch (error) {
+        console.warn(`[SELAE][LNAC] Cloud fallback Combinación Ganadora Navidad failed (${error.message}).`)
+      }
+    }
+
+    const hasNinoDraw = authoritativeLnacDraws.some(
+      d => d?.tipoSorteo === 'nino' || (typeof d?.fecha === 'string' && d.fecha.endsWith('-01-06'))
+    )
+    const inNinoSeason = isDateInWindow(now, 1, 6, 3, 1)
+    if (urls.combinacionGanadoraNino && (hasNinoDraw || inNinoSeason)) {
+      try {
+        const html = await fetchHtml(urls.combinacionGanadoraNino)
+        const parsed = parseCombinacionGanadoraPage('LNAC', html)
+        cgNinoDraws = snapLnacDatesToAuthoritative(parsed, authoritativeLnacDraws)
+      } catch (error) {
+        console.warn(`[SELAE][LNAC] Cloud fallback Combinación Ganadora El Niño failed (${error.message}).`)
+      }
+    }
+  }
+
   // Ordered deterministically so mergeDrawHistory folds precision cleanly:
-  // RTVE -> El País -> CG /resultados/ -> CG / latest.
-  return [...rtveDraws, ...elPaisDraws, ...cgHistoryDraws, ...cgLatestDraws]
+  // RTVE -> El País -> CG /resultados/ -> CG / latest -> CG Navidad -> CG El Niño.
+  return [...rtveDraws, ...elPaisDraws, ...cgHistoryDraws, ...cgLatestDraws, ...cgNavidadDraws, ...cgNinoDraws]
 }
 
 async function leerArchivoPrevio(rutaArchivo) {
@@ -1688,7 +2096,8 @@ export async function fetchSelaeResults(config = {}) {
             timeoutMs,
             retries: Math.max(1, retries - 1),
             fetchImpl,
-            cloudUrls
+            cloudUrls,
+            now: ahora
           })
           if (entrantes.length > 0) {
             origenJuego = 'cloud'
@@ -1707,15 +2116,71 @@ export async function fetchSelaeResults(config = {}) {
     }
 
     const fusion = mergeDrawHistory(listaPrevia, entrantes, LIMITE_HISTORICO)
-    nuevoContenedor[juego] = fusion.sorteos
+    let sorteosFinales = fusion.sorteos
+    let actualizados = fusion.actualizados
+
+    if (juego === 'LNAC' && enableCloudFallback) {
+      const lnacOverrides = cloudUrls?.LNAC ?? {}
+      const navidadUrl = lnacOverrides.combinacionGanadoraNavidad !== undefined
+        ? lnacOverrides.combinacionGanadoraNavidad
+        : CLOUD_FALLBACK_URLS.LNAC.combinacionGanadoraNavidad
+      const pedreaBaseUrl = lnacOverrides.rtveNavidadBlockBase !== undefined
+        ? lnacOverrides.rtveNavidadBlockBase
+        : CLOUD_FALLBACK_URLS.LNAC.rtveNavidadBlockBase
+
+      for (let idx = 0; idx < sorteosFinales.length; idx++) {
+        let draw = sorteosFinales[idx]
+        const isNavidadDraw = draw?.tipoSorteo === 'navidad'
+          || (typeof draw?.fecha === 'string' && draw.fecha.endsWith('-12-22'))
+        if (!isNavidadDraw) continue
+
+        if ((!draw.tercerPremio || !Array.isArray(draw.quintosPremios) || draw.quintosPremios.length === 0) && navidadUrl) {
+          try {
+            const resNav = await fetchConReintentos(navidadUrl, {
+              retries: Math.max(1, retries - 1),
+              timeoutMs,
+              fetchImpl,
+              headers: CLOUD_HTML_HEADERS
+            })
+            const parsedNav = parseCombinacionGanadoraPage('LNAC', await readResponseTextWithCharset(resNav))
+            const snappedNav = snapLnacDatesToAuthoritative(parsedNav, [draw])
+            const matchedNav = snappedNav.find(item => item.fecha === draw.fecha)
+            if (matchedNav) {
+              draw = combinarSorteos(draw, matchedNav)
+              sorteosFinales = sorteosFinales.slice()
+              sorteosFinales[idx] = draw
+              actualizados += 1
+            }
+          } catch (error) {
+            console.warn(`[SELAE][LNAC] Navidad detail enrichment failed (${error.message}).`)
+          }
+        }
+
+        if ((!Array.isArray(draw.pedreas) || draw.pedreas.length < 1700) && pedreaBaseUrl) {
+          const pedreas = await fetchRtveNavidadPedreas(draw, pedreaBaseUrl, {
+            timeoutMs,
+            retries: Math.max(1, retries - 1),
+            fetchImpl
+          })
+          if (pedreas) {
+            draw = { ...draw, pedreas }
+            sorteosFinales = sorteosFinales.slice()
+            sorteosFinales[idx] = draw
+            actualizados += 1
+          }
+        }
+      }
+    }
+
+    nuevoContenedor[juego] = sorteosFinales
     resumen[juego] = {
       nuevos: fusion.nuevos,
-      actualizados: fusion.actualizados,
-      total: fusion.sorteos.length,
+      actualizados,
+      total: sorteosFinales.length,
       estado: origenJuego
     }
     console.log(
-      `[SELAE][${juego}] (${origenJuego.toUpperCase()}) +${fusion.nuevos} nuevos, ${fusion.actualizados} actualizados -> ${fusion.sorteos.length}/${LIMITE_HISTORICO} sorteos almacenados.`
+      `[SELAE][${juego}] (${origenJuego.toUpperCase()}) +${fusion.nuevos} nuevos, ${actualizados} actualizados -> ${sorteosFinales.length}/${LIMITE_HISTORICO} sorteos almacenados.`
     )
   }
 

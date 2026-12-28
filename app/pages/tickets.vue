@@ -22,12 +22,28 @@ const {
   syncNow
 } = useSharedDriveSync()
 
+const route = useRoute()
+const VALID_STATUS_FILTERS = new Set<LotteryStatus>(['pending', 'won', 'refund', 'lost'])
+const resolveQueryStatus = (raw: unknown): LotteryStatus | 'all' => {
+  const val = Array.isArray(raw) ? raw[0] : raw
+  return typeof val === 'string' && VALID_STATUS_FILTERS.has(val as LotteryStatus)
+    ? (val as LotteryStatus)
+    : 'all'
+}
+
 // Filters State
 const searchQuery = ref('')
 const selectedOrg = ref<LotteryOrganization | 'all'>('all')
 const selectedGame = ref<string | 'all'>('all')
-const selectedStatus = ref<LotteryStatus | 'all'>('all')
+const selectedStatus = ref<LotteryStatus | 'all'>(resolveQueryStatus(route.query.status))
 const selectedVisibility = ref<'all' | 'shared' | 'private'>('all')
+
+watch(
+  () => route.query.status,
+  (next) => {
+    selectedStatus.value = resolveQueryStatus(next)
+  }
+)
 
 const selectedPeriod = ref<PeriodFilter>({
   type: 'all' // By default on tickets page show all or filter by period

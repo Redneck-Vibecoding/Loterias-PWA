@@ -44,7 +44,13 @@ export function normalizeCheckableGame(game: string, gameName?: string): JuegoCo
       return normalized
     }
 
-    if (normalized.includes('gordo') || normalized.includes('internacional')) {
+    if (
+      normalized.includes('gordo')
+      || normalized.includes('internacional')
+      || normalized.includes('once')
+      || normalized.includes('cupon')
+      || normalized.includes('rifa')
+    ) {
       return null
     }
     if (normalized === 'la primitiva' || normalized.includes('primitiva')) {
@@ -58,8 +64,13 @@ export function normalizeCheckableGame(game: string, gameName?: string): JuegoCo
     }
     if (
       normalized === 'nacional'
+      || normalized === 'navidad_nino'
       || normalized.includes('loteria nacional')
       || normalized.includes('lot. nacional')
+      || normalized.includes('navidad')
+      || normalized.includes('el nino')
+      || normalized.includes('del nino')
+      || /(?:^|[\s/])nino\b/.test(normalized)
     ) {
       return 'nacional'
     }
@@ -153,7 +164,10 @@ export function parseTicketNumbers(
         cleaned = cleaned.replace(serieRegex, ' ')
       }
 
-      cleaned = cleaned.replace(/\b(\d{2})\.(\d{3})\b/g, '$1$2')
+      cleaned = cleaned
+        .replace(/\b(\d{1,2})\.(\d{3})\b/g, (_, left: string, right: string) => `${left.padStart(2, '0')}${right}`)
+        .replace(/\b(\d)\s+(\d)\s+(\d)\s+(\d)\s+(\d)\b/g, '$1$2$3$4$5')
+        .replace(/\b(\d{2})\s+(\d{3})\b/g, '$1$2')
       const numMatch = cleaned.match(/\d+/)
       if (numMatch?.[0]) {
         const token = numMatch[0]

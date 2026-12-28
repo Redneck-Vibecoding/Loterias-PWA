@@ -695,5 +695,106 @@ describe('useTicketVerification', () => {
     expect(afterSecond.prize).toBe(15.7)
     expect(verification.proposals.value).toHaveLength(0)
   })
-})
 
+  it('auto-verifies navidad_nino tickets, upgrades stale lost/refund tickets, preserves collected tickets, and updates status computeds', async () => {
+    const lotteryStore = useLotteryStore()
+    await lotteryStore.saveTicket(
+      buildTicket({
+        id: 't-nav-pending-4th',
+        title: 'Décimo 4º Premio',
+        game: 'navidad_nino',
+        gameName: 'Navidad / El Niño',
+        drawDate: '2026-12-22',
+        numbers: '83.256',
+        cost: 20,
+        status: 'pending',
+        prize: 0,
+        ocrExtracted: true,
+        verified: false
+      })
+    )
+    await lotteryStore.saveTicket(
+      buildTicket({
+        id: 't-nav-stale-lost',
+        title: 'Décimo 5º Premio antes perdido',
+        game: 'navidad_nino',
+        gameName: 'Navidad / El Niño',
+        drawDate: '2026-12-22',
+        numbers: '9.445',
+        cost: 20,
+        status: 'lost',
+        prize: 0,
+        verified: true
+      })
+    )
+    await lotteryStore.saveTicket(
+      buildTicket({
+        id: 't-nav-collected',
+        title: 'Décimo ya cobrado',
+        game: 'navidad_nino',
+        gameName: 'Navidad / El Niño',
+        drawDate: '2026-12-22',
+        numbers: '12.346',
+        cost: 20,
+        status: 'refund',
+        prize: 20,
+        collected: true,
+        verified: true
+      })
+    )
+
+    const fetchMock = vi.fn().mockResolvedValue(
+      buildFeedResponse({
+        updatedAt: '2026-12-28T12:00:00.000Z',
+        status: 'ok',
+        LNAC: [
+          {
+            id: 'LNAC_2026-12-22',
+            fecha: '2026-12-22',
+            tipoSorteo: 'navidad',
+            precioDecimo: 20,
+            primerPremio: '11076',
+            segundoPremio: '41078',
+            tercerPremio: '65539',
+            cuartosPremios: ['63042', '83256'],
+            quintosPremios: ['09445', '42599', '46081', '54028', '68127', '80438', '91256', '94529'],
+            pedreas: ['12346'],
+            reintegros: [6],
+            premios: []
+          }
+        ]
+      })
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    const verification = useTicketVerification({ today: () => '2026-12-28' })
+    const summary = await verification.verifyTicketsNow({ forceSync: true, feedUrl: '/resultados.json' })
+
+    expect(summary.checkedCount).toBe(2)
+    expect(summary.wonCount).toBe(2)
+    expect(summary.upgradedCount).toBe(1)
+    expect(summary.totalPrizeFound).toBe(26020)
+
+    const fourth = lotteryStore.tickets.find(t => t.id === 't-nav-pending-4th')!
+    expect(fourth.status).toBe('won')
+    expect(fourth.prize).toBe(20020)
+    // markVerified: false preserves original OCR verified flag
+    expect(fourth.verified).toBe(false)
+
+    const fifth = lotteryStore.tickets.find(t => t.id === 't-nav-stale-lost')!
+    expect(fifth.status).toBe('won')
+    expect(fifth.prize).toBe(6000)
+
+    // Collected tickets must never be altered by automatic upgrades
+    const collected = lotteryStore.tickets.find(t => t.id === 't-nav-collected')!
+    expect(collected.status).toBe('refund')
+    expect(collected.prize).toBe(20)
+
+    expect(verification.hasPendingVerification.value).toBe(false)
+    expect(verification.pendingVerificationCount.value).toBe(0)
+    expect(verification.winningTickets.value).toHaveLength(3)
+    expect(verification.uncollectedWinningTickets.value).toHaveLength(2)
+    expect(verification.uncollectedWinningTotalAmount.value).toBe(26020)
+    expect(verification.winningTotalAmount.value).toBe(26040)
+  })
+})

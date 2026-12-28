@@ -42,12 +42,18 @@ describe('normalizeCheckableGame', () => {
     expect(normalizeCheckableGame('nacional')).toBe('nacional')
     expect(normalizeCheckableGame('custom', 'Lotería Nacional')).toBe('nacional')
     expect(normalizeCheckableGame('custom', 'Lot. Nacional')).toBe('nacional')
+    expect(normalizeCheckableGame('navidad_nino', 'Navidad / El Niño')).toBe('nacional')
+    expect(normalizeCheckableGame('custom', 'Lotería de Navidad')).toBe('nacional')
+    expect(normalizeCheckableGame('custom', 'Sorteo del Niño')).toBe('nacional')
   })
 
   it('ignores unsupported games cleanly by returning null', () => {
     expect(normalizeCheckableGame('gordo_primitiva', 'El Gordo de la Primitiva')).toBeNull()
     expect(normalizeCheckableGame('internacional', 'Loterías Internacionales')).toBeNull()
     expect(normalizeCheckableGame('cuponazo', 'Cuponazo')).toBeNull()
+    expect(normalizeCheckableGame('custom', 'Extra de Navidad ONCE')).toBeNull()
+    expect(normalizeCheckableGame('custom', 'Cupón de Navidad')).toBeNull()
+    expect(normalizeCheckableGame('custom', 'Rifa de Navidad')).toBeNull()
     expect(normalizeCheckableGame('quiniela')).toBeNull()
     expect(normalizeCheckableGame('rifas')).toBeNull()
     expect(normalizeCheckableGame('')).toBeNull()
@@ -102,6 +108,16 @@ describe('parseTicketNumbers', () => {
     const parsedSingle = parseTicketNumbers('04.215 Fracción 3 Serie 12', 'nacional')
     expect(parsedSingle.bets).toEqual([
       { numeros: [4215], numeroNacional: '04215', fraccion: 3, serie: 12 }
+    ])
+
+    const parsedFourDot = parseTicketNumbers('9.445', 'nacional')
+    expect(parsedFourDot.bets).toEqual([
+      { numeros: [9445], numeroNacional: '09445' }
+    ])
+
+    const parsedSpaced = parseTicketNumbers('1 1 0 7 6', 'nacional')
+    expect(parsedSpaced.bets).toEqual([
+      { numeros: [11076], numeroNacional: '11076' }
     ])
 
     const parsedReversed = parseTicketNumbers('54201 Serie: 2 Frac. 7; 123', 'nacional')

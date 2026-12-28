@@ -321,3 +321,150 @@ describe('Lotería Nacional', () => {
     expect(pendingAmount.importePendiente).toBe(true)
   })
 })
+
+describe('Lotería Nacional de Navidad y El Niño', () => {
+  const sorteoNavidad2026: Sorteo = {
+    id: 'nacional:2026-12-22',
+    juego: 'nacional',
+    fecha: '2026-12-22',
+    numeros: [11076, 41078, 65539],
+    nacional: {
+      tipoSorteo: 'navidad',
+      primerPremio: '11076',
+      segundoPremio: '41078',
+      tercerPremio: '65539',
+      cuartosPremios: ['63042', '83256'],
+      quintosPremios: ['09445', '42599', '46081', '54028', '68127', '80438', '91256', '94529'],
+      pedreas: ['05054', '12346'],
+      reintegros: [6],
+      precioDecimo: 20,
+    },
+    premios: [
+      { categoria: '1', importe: 400000 },
+      { categoria: '2', importe: 125000 },
+      { categoria: '3', importe: 50000 },
+      { categoria: '4', importe: 20000 },
+      { categoria: '5', importe: 6000 },
+      { categoria: 'aprox_1', importe: 2000 },
+      { categoria: 'aprox_2', importe: 1250 },
+      { categoria: 'aprox_3', importe: 960 },
+      { categoria: 'centena_1', importe: 100 },
+      { categoria: 'centena_2', importe: 100 },
+      { categoria: 'centena_3', importe: 100 },
+      { categoria: 'centena_4', importe: 100 },
+      { categoria: 'term_2_1', importe: 100 },
+      { categoria: 'term_2_2', importe: 100 },
+      { categoria: 'term_2_3', importe: 100 },
+      { categoria: 'pedrea', importe: 100 },
+      { categoria: 'reintegro', importe: 20 },
+    ],
+    origen: 'remoto',
+    actualizadoEn: '2026-12-22T15:00:00Z',
+  }
+
+  const boletoNavidad = (numeroNacional: string): BoletoComprobable => ({
+    id: `nav-${numeroNacional}`,
+    juego: 'nacional',
+    fechaSorteo: '2026-12-22',
+    apuestas: [{ numeros: [Number(numeroNacional)], numeroNacional }],
+    verificado: true,
+  })
+
+  it('detecta 1º, 2º, 3º, 4º, 5º premios y pedreas con acumulación oficial de reintegro', () => {
+    // 1º exacto NO cobra reintegro
+    const gordo = comprobarBoleto(boletoNavidad('11076'), sorteoNavidad2026)
+    expect(gordo.apuestas[0]!.categorias).toEqual(['1'])
+    expect(gordo.premioTotal).toBe(400000)
+
+    const segundo = comprobarBoleto(boletoNavidad('41078'), sorteoNavidad2026)
+    expect(segundo.apuestas[0]!.categorias).toEqual(['2'])
+    expect(segundo.premioTotal).toBe(125000)
+
+    const tercero = comprobarBoleto(boletoNavidad('65539'), sorteoNavidad2026)
+    expect(tercero.apuestas[0]!.categorias).toEqual(['3'])
+    expect(tercero.premioTotal).toBe(50000)
+
+    // 4º acabado en 6 suma reintegro
+    const cuartoReintegro = comprobarBoleto(boletoNavidad('83256'), sorteoNavidad2026)
+    expect(cuartoReintegro.apuestas[0]!.categorias).toEqual(['4', 'reintegro'])
+    expect(cuartoReintegro.premioTotal).toBe(20020)
+
+    // 5º acabado en 6 suma reintegro
+    const quintoReintegro = comprobarBoleto(boletoNavidad('91256'), sorteoNavidad2026)
+    expect(quintoReintegro.apuestas[0]!.categorias).toEqual(['5', 'reintegro'])
+    expect(quintoReintegro.premioTotal).toBe(6020)
+
+    // Pedrea normal (100 €) y pedrea acabada en 6 (120 €)
+    const pedrea = comprobarBoleto(boletoNavidad('05054'), sorteoNavidad2026)
+    expect(pedrea.apuestas[0]!.categorias).toEqual(['pedrea'])
+    expect(pedrea.premioTotal).toBe(100)
+
+    const pedreaReintegro = comprobarBoleto(boletoNavidad('12346'), sorteoNavidad2026)
+    expect(pedreaReintegro.apuestas[0]!.categorias).toEqual(['pedrea', 'reintegro'])
+    expect(pedreaReintegro.premioTotal).toBe(120)
+  })
+
+  it('acumula aproximaciones con centenas, term_2 con reintegro y NO dispara term_3_1 en Navidad', () => {
+    expect(comprobarBoleto(boletoNavidad('11075'), sorteoNavidad2026).premioTotal).toBe(2100)
+    expect(comprobarBoleto(boletoNavidad('41079'), sorteoNavidad2026).premioTotal).toBe(1350)
+    expect(comprobarBoleto(boletoNavidad('65540'), sorteoNavidad2026).premioTotal).toBe(1060)
+
+    // 05076 -> term_2_1 (100) + reintegro (20) = 120 €
+    const t21 = comprobarBoleto(boletoNavidad('05076'), sorteoNavidad2026)
+    expect(t21.apuestas[0]!.categorias).toEqual(['term_2_1', 'reintegro'])
+    expect(t21.premioTotal).toBe(120)
+
+    // 01076 comparte las 3 últimas cifras del Gordo pero Navidad NO paga term_3_1
+    const noTerm3 = comprobarBoleto(boletoNavidad('01076'), sorteoNavidad2026)
+    expect(noTerm3.apuestas[0]!.categorias).toEqual(['term_2_1', 'reintegro'])
+    expect(noTerm3.premioTotal).toBe(120)
+
+    // term_2_2, term_2_3 y centena_4
+    expect(comprobarBoleto(boletoNavidad('99978'), sorteoNavidad2026).apuestas[0]!.categorias).toEqual(['term_2_2'])
+    expect(comprobarBoleto(boletoNavidad('99939'), sorteoNavidad2026).apuestas[0]!.categorias).toEqual(['term_2_3'])
+    expect(comprobarBoleto(boletoNavidad('63000'), sorteoNavidad2026).apuestas[0]!.categorias).toEqual(['centena_4'])
+  })
+
+  it('comprueba 3º premio, aprox_3 y term_3_2 en El Niño', () => {
+    const sorteoNino: Sorteo = {
+      id: 'nacional:2027-01-06',
+      juego: 'nacional',
+      fecha: '2027-01-06',
+      numeros: [12345, 54321, 77777],
+      nacional: {
+        tipoSorteo: 'nino',
+        primerPremio: '12345',
+        segundoPremio: '54321',
+        tercerPremio: '77777',
+        reintegros: [5, 2, 9],
+        precioDecimo: 20,
+      },
+      premios: [
+        { categoria: '1', importe: 200000 },
+        { categoria: '2', importe: 75000 },
+        { categoria: '3', importe: 25000 },
+        { categoria: 'aprox_3', importe: 310 },
+        { categoria: 'centena_3', importe: 100 },
+        { categoria: 'term_3_2', importe: 100 },
+        { categoria: 'reintegro', importe: 20 },
+      ],
+      origen: 'remoto',
+      actualizadoEn: '2027-01-06T14:00:00Z',
+    }
+
+    const b = (num: string): BoletoComprobable => ({
+      id: `nino-${num}`,
+      juego: 'nacional',
+      fechaSorteo: '2027-01-06',
+      apuestas: [{ numeros: [Number(num)], numeroNacional: num }],
+      verificado: true,
+    })
+
+    expect(comprobarBoleto(b('77777'), sorteoNino).premioTotal).toBe(25000)
+    expect(comprobarBoleto(b('77778'), sorteoNino).apuestas[0]!.categorias).toEqual(['aprox_3', 'centena_3'])
+    expect(comprobarBoleto(b('77778'), sorteoNino).premioTotal).toBe(410)
+    expect(comprobarBoleto(b('00321'), sorteoNino).apuestas[0]!.categorias).toEqual(['term_3_2'])
+    expect(comprobarBoleto(b('00321'), sorteoNino).premioTotal).toBe(100)
+  })
+})
+

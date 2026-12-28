@@ -58,10 +58,10 @@ function evaluarApuesta(
 }
 
 function getNationalMatchPrecision(categories: string[]): number {
-  if (categories.some((c) => c === 'especial' || c === '1' || c === '2')) return 5
-  if (categories.some((c) => c === 'aprox_1' || c === 'aprox_2' || c === 'term_4_1' || c === 'extraccion_4')) return 4
-  if (categories.some((c) => c === 'centena_1' || c === 'centena_2' || c === 'term_3_1' || c === 'extraccion_3')) return 3
-  if (categories.some((c) => c === 'term_2_1' || c === 'extraccion_2')) return 2
+  if (categories.some((c) => c === 'especial' || c === '1' || c === '2' || c === '3' || c === '4' || c === '5' || c === 'pedrea')) return 5
+  if (categories.some((c) => c === 'aprox_1' || c === 'aprox_2' || c === 'aprox_3' || c === 'term_4_1' || c === 'extraccion_4')) return 4
+  if (categories.some((c) => c === 'centena_1' || c === 'centena_2' || c === 'centena_3' || c === 'centena_4' || c === 'term_3_1' || c === 'term_3_2' || c === 'extraccion_3')) return 3
+  if (categories.some((c) => c === 'term_2_1' || c === 'term_2_2' || c === 'term_2_3' || c === 'extraccion_2')) return 2
   if (categories.includes('reintegro')) return 1
   return 0
 }
@@ -77,14 +77,30 @@ function evaluateNationalTicket(
   const p1Num = Number(p1Str)
   const p2Str = d.segundoPremio && d.segundoPremio.length === 5 ? d.segundoPremio : undefined
   const p2Num = p2Str ? Number(p2Str) : undefined
+  const p3Str = d.tercerPremio && d.tercerPremio.length === 5 ? d.tercerPremio : undefined
+  const p3Num = p3Str ? Number(p3Str) : undefined
+  const cuartosList = (d.cuartosPremios ?? []).filter((q) => q.length === 5)
+  const quintosSet = new Set((d.quintosPremios ?? []).filter((q) => q.length === 5))
+  const pedreasSet = new Set((d.pedreas ?? []).filter((p) => p.length === 5))
+
+  const isNavidadDraw =
+    d.tipoSorteo === 'navidad'
+    || sorteo.fecha.endsWith('-12-22')
+    || cuartosList.length > 0
+    || quintosSet.size > 0
+    || pedreasSet.size > 0
+  const isNinoDraw = !isNavidadDraw && (d.tipoSorteo === 'nino' || sorteo.fecha.endsWith('-01-06'))
 
   const p1LastDigit = Number(p1Str.slice(-1))
   const extraRefundDigits = Array.from(
     new Set((d.reintegros ?? []).filter((r) => r !== p1LastDigit)),
   )
-  const hasConfiguredTerm4 = sorteo.premios.some(
-    (p) => p.categoria === 'term_4_1' && p.importe !== null && p.importe > 0,
+  const hasConfiguredCategory = (category: string) => sorteo.premios.some(
+    (p) => p.categoria === category && p.importe !== null && p.importe > 0,
   )
+  const hasConfiguredTerm4 = hasConfiguredCategory('term_4_1')
+  const hasConfiguredTerm3_2 = isNinoDraw || hasConfiguredCategory('term_3_2')
+  const hasConfiguredAprox3 = hasConfiguredCategory('aprox_3')
 
   const resolveRefundAmount = (): number | null => {
     const explicit = sorteo.premios.find((p) => p.categoria === 'reintegro')?.importe
@@ -100,10 +116,12 @@ function evaluateNationalTicket(
     const decimos = a.decimos && a.decimos > 0 ? a.decimos : 1
     const matchedCategories: string[] = []
     let matchedP1Line = false
+    let matchedP1Exact = false
 
     // 1st Prize line (exact match excludes derived approximations, centenas, terminations and 1st-derived refund).
     if (numStr === p1Str) {
       matchedP1Line = true
+      matchedP1Exact = true
       const hasSpecialDraw = d.fraccionEspecial !== undefined && d.serieEspecial !== undefined
       if (hasSpecialDraw && a.fraccion === d.fraccionEspecial && a.serie === d.serieEspecial) {
         matchedCategories.push('especial')
@@ -122,7 +140,12 @@ function evaluateNationalTicket(
       if (numStr.slice(0, 3) === p1Str.slice(0, 3)) {
         matchedCategories.push('centena_1')
       }
-      if (hasConfiguredTerm4 && numStr.slice(1) === p1Str.slice(1)) {
+      if (isNavidadDraw) {
+        // Navidad has no 4-digit or 3-digit termination prizes, and term_2_1 accumulates with reintegro.
+        if (numStr.slice(3) === p1Str.slice(3)) {
+          matchedCategories.push('term_2_1')
+        }
+      } else if (hasConfiguredTerm4 && numStr.slice(1) === p1Str.slice(1)) {
         matchedCategories.push('term_4_1')
         matchedP1Line = true
       } else if (numStr.slice(2) === p1Str.slice(2)) {
@@ -145,23 +168,70 @@ function evaluateNationalTicket(
         if (numStr.slice(0, 3) === p2Str.slice(0, 3)) {
           matchedCategories.push('centena_2')
         }
+        if (isNavidadDraw && numStr.slice(3) === p2Str.slice(3)) {
+          matchedCategories.push('term_2_2')
+        }
+        if (!isNavidadDraw && hasConfiguredTerm3_2 && numStr.slice(2) === p2Str.slice(2)) {
+          matchedCategories.push('term_3_2')
+        }
       }
     }
 
-    // Independent extractions (cumulative).
-    for (const ext4 of d.extracciones4 ?? []) {
-      if (numStr.slice(1) === ext4) matchedCategories.push('extraccion_4')
-    }
-    for (const ext3 of d.extracciones3 ?? []) {
-      if (numStr.slice(2) === ext3) matchedCategories.push('extraccion_3')
-    }
-    for (const ext2 of d.extracciones2 ?? []) {
-      if (numStr.slice(3) === ext2) matchedCategories.push('extraccion_2')
+    // 3rd Prize line (Navidad & El Niño).
+    if (p3Str && p3Num !== undefined) {
+      if (numStr === p3Str) {
+        matchedCategories.push('3')
+      } else {
+        if ((isNavidadDraw || hasConfiguredAprox3) && (num === (p3Num + 99999) % 100000 || num === (p3Num + 1) % 100000)) {
+          matchedCategories.push('aprox_3')
+        }
+        if (numStr.slice(0, 3) === p3Str.slice(0, 3)) {
+          matchedCategories.push('centena_3')
+        }
+        if (isNavidadDraw && numStr.slice(3) === p3Str.slice(3)) {
+          matchedCategories.push('term_2_3')
+        }
+      }
     }
 
-    // Refund (reintegro): 1st prize last digit (when not already awarded 1st-line termination/exact) or extra draw refunds.
+    if (isNavidadDraw) {
+      // 4th Prizes & their centenas (cumulative).
+      if (cuartosList.includes(numStr)) {
+        matchedCategories.push('4')
+      }
+      for (const fourth of cuartosList) {
+        if (numStr !== fourth && numStr.slice(0, 3) === fourth.slice(0, 3)) {
+          matchedCategories.push('centena_4')
+        }
+      }
+
+      // 5th Prizes.
+      if (quintosSet.has(numStr)) {
+        matchedCategories.push('5')
+      }
+
+      // Pedrea.
+      if (pedreasSet.has(numStr)) {
+        matchedCategories.push('pedrea')
+      }
+    } else {
+      // Independent extractions (cumulative).
+      for (const ext4 of d.extracciones4 ?? []) {
+        if (numStr.slice(1) === ext4) matchedCategories.push('extraccion_4')
+      }
+      for (const ext3 of d.extracciones3 ?? []) {
+        if (numStr.slice(2) === ext3) matchedCategories.push('extraccion_3')
+      }
+      for (const ext2 of d.extracciones2 ?? []) {
+        if (numStr.slice(3) === ext2) matchedCategories.push('extraccion_2')
+      }
+    }
+
+    // Refund (reintegro):
+    // In Navidad, only the exact 1st prize suppresses reintegro; all other matching endings accumulate.
     const ticketLastDigit = Number(numStr.slice(-1))
-    if ((!matchedP1Line && ticketLastDigit === p1LastDigit) || extraRefundDigits.includes(ticketLastDigit)) {
+    const suppressesRefund = isNavidadDraw ? matchedP1Exact : matchedP1Line
+    if ((!suppressesRefund && ticketLastDigit === p1LastDigit) || extraRefundDigits.includes(ticketLastDigit)) {
       matchedCategories.push('reintegro')
       res.reintegro = true
     }

@@ -16,13 +16,18 @@ const {
   uncollectedPrizes,
   expiringSoonPrizes,
   isSyncingOfficial,
+  isCheckingPrizes,
   isOfflineMode,
   officialUpdatedAt,
   officialExtrasById,
   officialFeedByGame,
+  hasPendingVerification,
+  pendingVerificationCount,
   initialize,
   syncOfficialResults,
   syncOfficialResultsIfStale,
+  applyAutomaticVerification,
+  verifyTicketsNow,
   confirmProposal,
   deleteDrawResult,
   markPrizeCollected
@@ -114,7 +119,39 @@ const formatEuroAmount = (amount: number | null | undefined): string => {
 onMounted(async () => {
   await initialize()
   await syncOfficialResultsIfStale()
+  await applyAutomaticVerification()
 })
+
+const handleVerifyPrizes = async () => {
+  const summary = await verifyTicketsNow({ forceSync: true })
+  const totalWinners = summary.wonCount + summary.refundCount
+  if (totalWinners > 0) {
+    toast.add({
+      title: `¡${totalWinners} ${totalWinners === 1 ? 'boleto premiado detectado' : 'boletos premiados detectados'}!`,
+      description: `Premios encontrados: ${summary.totalPrizeFound.toFixed(2)} € (${summary.checkedCount} comprobado(s)).`,
+      color: 'success',
+      icon: 'i-heroicons-trophy'
+    })
+    return
+  }
+  if (summary.checkedCount > 0) {
+    toast.add({
+      title: 'Comprobación completada',
+      description: `Se han comprobado ${summary.checkedCount} boleto(s) sin premios nuevos.`,
+      color: 'info',
+      icon: 'i-heroicons-check-circle'
+    })
+    return
+  }
+  toast.add({
+    title: hasPendingVerification.value ? 'Comprobación pendiente' : 'Comprobación al día',
+    description: hasPendingVerification.value
+      ? `Quedan ${pendingVerificationCount.value} boleto(s) por comprobar o revisar.`
+      : 'Todos tus boletos comprobables están actualizados.',
+    color: hasPendingVerification.value ? 'warning' : 'success',
+    icon: hasPendingVerification.value ? 'i-heroicons-exclamation-circle' : 'i-heroicons-check-circle'
+  })
+}
 
 const handleLoadDrawFromMissing = (game: JuegoComprobable, date: string) => {
   editingDraw.value = null
@@ -193,15 +230,51 @@ const GAME_LABELS: Record<JuegoComprobable, string> = {
           </p>
         </div>
 
-        <UButton
-          color="primary"
-          variant="solid"
-          size="md"
-          icon="i-heroicons-plus"
-          label="Cargar Sorteo"
-          class="bg-white text-brand-900 hover:bg-blue-50 font-bold shadow-lg self-start sm:self-center shrink-0"
-          @click="() => { editingDraw = null; activeTab = 'load' }"
-        />
+        <div class="flex flex-col sm:items-end gap-2.5 shrink-0">
+          <div class="flex flex-wrap items-center sm:justify-end gap-2">
+            <UButton
+              color="primary"
+              variant="solid"
+              size="md"
+              icon="i-heroicons-plus"
+              label="Cargar Sorteo"
+              class="bg-white text-brand-900 hover:bg-blue-50 font-bold shadow-lg"
+              @click="() => { editingDraw = null; activeTab = 'load' }"
+            />
+          </div>
+
+          <div class="flex flex-wrap items-center sm:justify-end gap-2">
+            <UButton
+              data-testid="sorteos-verify-prizes-btn"
+              size="md"
+              icon="i-heroicons-clipboard-document-check"
+              label="Comprobar premios"
+              :loading="isCheckingPrizes || isSyncingOfficial"
+              class="bg-white/15 hover:bg-white/25 text-white border border-white/30 backdrop-blur-xs font-semibold"
+              @click="handleVerifyPrizes"
+            />
+            <span
+              data-testid="sorteos-verification-status"
+              role="status"
+              aria-live="polite"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border shadow-xs"
+              :class="hasPendingVerification
+                ? 'bg-red-600/95 border-red-300/70 text-white'
+                : 'bg-emerald-600/95 border-emerald-300/70 text-white'"
+            >
+              <UIcon
+                :name="hasPendingVerification ? 'i-heroicons-exclamation-circle' : 'i-heroicons-check-circle'"
+                class="size-4 shrink-0"
+              />
+              <span v-if="hasPendingVerification">
+                Comprobación pendiente ({{ pendingVerificationCount }})
+              </span>
+              <span v-else>
+                Comprobación al día
+              </span>
+            </span>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -428,6 +501,12 @@ const GAME_LABELS: Record<JuegoComprobable, string> = {
               2º: {{ selectedOfficialDraw.nacional.segundoPremio }}
             </div>
             <div
+              v-if="selectedOfficialDraw.nacional.tercerPremio"
+              class="px-3 py-1.5 rounded-xl bg-indigo-100 dark:bg-indigo-900/60 text-indigo-900 dark:text-indigo-100 font-mono text-sm font-black tracking-widest"
+            >
+              3º: {{ selectedOfficialDraw.nacional.tercerPremio }}
+            </div>
+            <div
               v-if="selectedOfficialDraw.nacional.fraccionEspecial !== undefined && selectedOfficialDraw.nacional.serieEspecial !== undefined"
               class="px-2.5 py-1 rounded-xl bg-amber-100 dark:bg-amber-900/50 text-amber-900 dark:text-amber-200 text-xs font-bold"
             >
@@ -438,6 +517,24 @@ const GAME_LABELS: Record<JuegoComprobable, string> = {
               class="px-2.5 py-1 rounded-xl bg-cyan-100 dark:bg-cyan-900/50 text-cyan-900 dark:text-cyan-200 text-xs font-bold"
             >
               Reintegros: {{ selectedOfficialDraw.nacional.reintegros.join(', ') }}
+            </div>
+          </div>
+
+          <div
+            v-if="selectedOfficialDraw.nacional.cuartosPremios?.length || selectedOfficialDraw.nacional.quintosPremios?.length || selectedOfficialDraw.nacional.pedreas?.length"
+            class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs font-mono text-gray-700 dark:text-gray-200"
+          >
+            <div v-if="selectedOfficialDraw.nacional.cuartosPremios?.length">
+              <strong class="font-sans text-gray-800 dark:text-gray-100">4º premios:</strong>
+              {{ selectedOfficialDraw.nacional.cuartosPremios.join(', ') }}
+            </div>
+            <div v-if="selectedOfficialDraw.nacional.quintosPremios?.length" class="sm:col-span-2">
+              <strong class="font-sans text-gray-800 dark:text-gray-100">5º premios:</strong>
+              {{ selectedOfficialDraw.nacional.quintosPremios.join(', ') }}
+            </div>
+            <div v-if="selectedOfficialDraw.nacional.pedreas?.length">
+              <strong class="font-sans text-gray-800 dark:text-gray-100">Pedrea:</strong>
+              {{ selectedOfficialDraw.nacional.pedreas.length }} números
             </div>
           </div>
 
@@ -694,6 +791,12 @@ const GAME_LABELS: Record<JuegoComprobable, string> = {
                 2º: {{ draw.nacional.segundoPremio }}
               </span>
               <span
+                v-if="draw.nacional.tercerPremio"
+                class="px-2.5 py-1 rounded-xl bg-indigo-100 dark:bg-indigo-900/60 text-indigo-900 dark:text-indigo-100 font-mono font-black tracking-wider"
+              >
+                3º: {{ draw.nacional.tercerPremio }}
+              </span>
+              <span
                 v-if="draw.nacional.fraccionEspecial !== undefined && draw.nacional.serieEspecial !== undefined"
                 class="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200 font-bold"
               >
@@ -708,6 +811,9 @@ const GAME_LABELS: Record<JuegoComprobable, string> = {
             </div>
 
             <div class="flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-mono text-gray-500 dark:text-gray-400">
+              <span v-if="draw.nacional.cuartosPremios?.length">4º: {{ draw.nacional.cuartosPremios.join(', ') }}</span>
+              <span v-if="draw.nacional.quintosPremios?.length">5º: {{ draw.nacional.quintosPremios.join(', ') }}</span>
+              <span v-if="draw.nacional.pedreas?.length">Pedrea: {{ draw.nacional.pedreas.length }} núm.</span>
               <span v-if="draw.nacional.extracciones4?.length">4 cif.: {{ draw.nacional.extracciones4.join(', ') }}</span>
               <span v-if="draw.nacional.extracciones3?.length">3 cif.: {{ draw.nacional.extracciones3.join(', ') }}</span>
               <span v-if="draw.nacional.extracciones2?.length">2 cif.: {{ draw.nacional.extracciones2.join(', ') }}</span>

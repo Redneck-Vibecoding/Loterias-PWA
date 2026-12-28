@@ -10,7 +10,19 @@ import { formatSharedSyncSummary } from '~/utils/googleDriveSync'
 
 const lotteryStore = useLotteryStore()
 const { tickets } = storeToRefs(lotteryStore)
-const { proposals, expiringSoonPrizes } = useTicketVerification()
+const {
+  proposals,
+  expiringSoonPrizes,
+  isCheckingPrizes,
+  isSyncingOfficial,
+  hasPendingVerification,
+  pendingVerificationCount,
+  winningTickets,
+  uncollectedWinningTickets,
+  winningTotalAmount,
+  uncollectedWinningTotalAmount,
+  verifyTicketsNow
+} = useTicketVerification()
 const toast = useToast()
 
 const {
@@ -60,6 +72,13 @@ const metrics = computed(() => {
   return lotteryStore.calculateMetrics(filteredTickets.value)
 })
 
+const winningFilterTarget = computed(() => {
+  const pool = uncollectedWinningTickets.value.length > 0
+    ? uncollectedWinningTickets.value
+    : winningTickets.value
+  return pool.some(t => t.status === 'won') ? '/tickets?status=won' : '/tickets?status=refund'
+})
+
 // Modal Openers
 const handleOpenNewTicket = () => {
   selectedTicketForEdit.value = null
@@ -94,6 +113,44 @@ const handleViewPhoto = (url: string, title: string) => {
 
 const handleToggleCollected = async (ticketId: string, collected: boolean) => {
   await lotteryStore.setPrizeCollected(ticketId, collected)
+}
+
+const handleVerifyPrizes = async () => {
+  const summary = await verifyTicketsNow({ forceSync: true })
+  const totalWinners = summary.wonCount + summary.refundCount
+  if (totalWinners > 0) {
+    toast.add({
+      title: `¡${totalWinners} ${totalWinners === 1 ? 'boleto premiado detectado' : 'boletos premiados detectados'}!`,
+      description: `Premios encontrados: ${summary.totalPrizeFound.toFixed(2)} € (${summary.checkedCount} comprobado(s)).`,
+      color: 'success',
+      icon: 'i-heroicons-trophy'
+    })
+    return
+  }
+  if (summary.checkedCount > 0) {
+    toast.add({
+      title: 'Comprobación completada',
+      description: `Se han comprobado ${summary.checkedCount} boleto(s) sin premios nuevos.`,
+      color: 'info',
+      icon: 'i-heroicons-check-circle'
+    })
+    return
+  }
+  if (summary.pendingWithoutResultCount > 0 || summary.skippedReviewCount > 0) {
+    toast.add({
+      title: 'Comprobación pendiente',
+      description: `Faltan resultados oficiales para ${summary.pendingWithoutResultCount} sorteo(s) o revisión manual en ${summary.skippedReviewCount} boleto(s).`,
+      color: 'warning',
+      icon: 'i-heroicons-exclamation-circle'
+    })
+    return
+  }
+  toast.add({
+    title: 'Todos tus boletos están al día',
+    description: 'No hay boletos pendientes de comprobar.',
+    color: 'success',
+    icon: 'i-heroicons-check-circle'
+  })
 }
 
 const handleSyncSharedTickets = async () => {
@@ -155,35 +212,140 @@ const handleSyncSharedTickets = async () => {
           </p>
         </div>
 
-        <div class="flex flex-wrap items-center gap-2 shrink-0">
-          <UButton
-            v-if="isLinked"
-            size="lg"
-            :icon="isConnected ? 'i-heroicons-arrow-path' : 'i-logos-google-icon'"
-            :loading="isSyncing || isAuthorizing"
-            :disabled="!isConfigured"
-            :class="isConnected
-              ? 'bg-white/15 hover:bg-white/25 text-white border border-white/25 backdrop-blur-xs font-semibold'
-              : 'bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold shadow-lg'"
-            @click="handleSyncSharedTickets"
-          >
-            <span>{{ isConnected ? 'Sincronizar' : 'Reconectar Drive' }}</span>
-            <span
-              v-if="isConnected && hasPendingLocalChanges && !isSyncing"
-              class="size-2 rounded-full bg-amber-400 inline-block ml-1"
-              title="Cambios locales pendientes de sincronizar"
-            />
-          </UButton>
+        <div class="flex flex-col sm:items-end gap-2.5 shrink-0">
+          <!-- Row 1: Drive Sync / Reconnect + Add Ticket -->
+          <div class="flex flex-wrap items-center sm:justify-end gap-2">
+            <UButton
+              v-if="isLinked"
+              size="lg"
+              :icon="isConnected ? 'i-heroicons-arrow-path' : 'i-logos-google-icon'"
+              :loading="isSyncing || isAuthorizing"
+              :disabled="!isConfigured"
+              :class="isConnected
+                ? 'bg-white/15 hover:bg-white/25 text-white border border-white/25 backdrop-blur-xs font-semibold'
+                : 'bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold shadow-lg'"
+              @click="handleSyncSharedTickets"
+            >
+              <span>{{ isConnected ? 'Sincronizar' : 'Reconectar Drive' }}</span>
+              <span
+                v-if="isConnected && hasPendingLocalChanges && !isSyncing"
+                class="size-2 rounded-full bg-amber-400 inline-block ml-1"
+                title="Cambios locales pendientes de sincronizar"
+              />
+            </UButton>
 
-          <UButton
-            color="primary"
-            variant="solid"
-            size="lg"
-            icon="i-heroicons-plus"
-            label="Añadir Boleto"
-            class="bg-white text-brand-900 hover:bg-blue-50 font-bold shadow-lg"
-            @click="handleOpenNewTicket"
-          />
+            <UButton
+              color="primary"
+              variant="solid"
+              size="lg"
+              icon="i-heroicons-plus"
+              label="Añadir Boleto"
+              class="bg-white text-brand-900 hover:bg-blue-50 font-bold shadow-lg"
+              @click="handleOpenNewTicket"
+            />
+          </div>
+
+          <!-- Row 2: Verify Prizes Button + Red/Green Status Indicator -->
+          <div class="flex flex-wrap items-center sm:justify-end gap-2">
+            <UButton
+              data-testid="home-verify-prizes-btn"
+              size="md"
+              icon="i-heroicons-clipboard-document-check"
+              label="Comprobar premios"
+              :loading="isCheckingPrizes || isSyncingOfficial"
+              class="bg-white/15 hover:bg-white/25 text-white border border-white/30 backdrop-blur-xs font-semibold"
+              @click="handleVerifyPrizes"
+            />
+
+            <span
+              data-testid="home-verification-status"
+              role="status"
+              aria-live="polite"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border shadow-xs"
+              :class="hasPendingVerification
+                ? 'bg-red-600/95 border-red-300/70 text-white'
+                : 'bg-emerald-600/95 border-emerald-300/70 text-white'"
+            >
+              <UIcon
+                :name="hasPendingVerification ? 'i-heroicons-exclamation-circle' : 'i-heroicons-check-circle'"
+                class="size-4 shrink-0"
+              />
+              <span v-if="hasPendingVerification">
+                Comprobación pendiente ({{ pendingVerificationCount }})
+              </span>
+              <span v-else>
+                Comprobación al día
+              </span>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Visual Winning Ticket Alert Indicator -->
+      <div
+        v-if="winningTickets.length > 0"
+        data-testid="home-winning-indicator"
+        role="status"
+        class="relative z-10 mt-4 pt-4 border-t border-white/15"
+      >
+        <div
+          v-if="uncollectedWinningTickets.length > 0"
+          class="rounded-2xl bg-amber-400/20 border border-amber-300/60 backdrop-blur-xs px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+        >
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="size-10 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center shrink-0 shadow-md motion-safe:animate-pulse">
+              <UIcon name="i-heroicons-trophy" class="size-5" />
+            </div>
+            <div class="min-w-0">
+              <p class="text-sm font-black text-white leading-tight">
+                ¡Enhorabuena! Tienes {{ uncollectedWinningTickets.length }} {{ uncollectedWinningTickets.length === 1 ? 'boleto premiado' : 'boletos premiados' }}
+              </p>
+              <p class="text-xs font-semibold text-amber-100 mt-0.5">
+                {{ uncollectedWinningTotalAmount.toFixed(2) }} € sin cobrar
+              </p>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <NuxtLink :to="winningFilterTarget">
+              <UButton
+                size="xs"
+                icon="i-heroicons-arrow-right"
+                label="Ver premiados"
+                class="bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold"
+              />
+            </NuxtLink>
+            <NuxtLink to="/sorteos">
+              <UButton
+                size="xs"
+                variant="outline"
+                label="Ver en Sorteos"
+                class="border-white/40 text-white hover:bg-white/15 font-semibold"
+              />
+            </NuxtLink>
+          </div>
+        </div>
+
+        <div
+          v-else
+          class="rounded-2xl bg-emerald-500/20 border border-emerald-300/45 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2"
+        >
+          <div class="flex items-center gap-2.5">
+            <UIcon name="i-heroicons-trophy" class="size-4 text-emerald-200 shrink-0" />
+            <span class="text-xs sm:text-sm font-bold text-emerald-50">
+              {{ winningTickets.length }} {{ winningTickets.length === 1 ? 'boleto premiado' : 'boletos premiados' }} · {{ winningTotalAmount.toFixed(2) }} € cobrados
+            </span>
+          </div>
+
+          <NuxtLink :to="winningFilterTarget">
+            <UButton
+              size="xs"
+              variant="ghost"
+              label="Ver premiados"
+              icon="i-heroicons-arrow-right"
+              class="text-emerald-50 hover:bg-white/15 font-semibold"
+            />
+          </NuxtLink>
         </div>
       </div>
     </div>

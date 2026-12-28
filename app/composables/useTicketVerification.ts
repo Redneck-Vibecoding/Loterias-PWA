@@ -1,7 +1,7 @@
 import { computed, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useLotteryStore, type LotteryTicket } from '~/stores/lottery'
-import { useSorteosStore } from '~/stores/sorteos'
+import { useSorteosStore, type AutoVerificationSummary } from '~/stores/sorteos'
 import type {
   BoletoComprobable,
   DatosSorteoNacional,
@@ -17,7 +17,7 @@ import {
   normalizeCheckableGame,
   type PrizeClaimInfo
 } from '~/utils/comprobacion/adaptador'
-import { idSorteo } from '~/utils/comprobacion/comprobar'
+import { comprobarBoleto, idSorteo } from '~/utils/comprobacion/comprobar'
 import {
   loadSelaeResultsFeed,
   localDrawSource,
@@ -29,6 +29,9 @@ import { validarSorteo } from '~/utils/comprobacion/validar'
 import { getTicketDrawDates } from '~/utils/ticketDates'
 
 export const DEFAULT_AUTO_SYNC_INTERVAL_MS = 30 * 60 * 1000
+
+let inFlightAutoVerify: Promise<AutoVerificationSummary> | null = null
+let rerunAutoVerifyRequested = false
 
 export interface EnrichedProposal {
   result: ResultadoComprobacion
@@ -83,9 +86,17 @@ const parseNacionalDrawData = (rec: Record<string, unknown>): DatosSorteoNaciona
     ? (rec.nacional as Record<string, unknown>)
     : rec
 
+  const tipoSorteo = typeof src.tipoSorteo === 'string' && src.tipoSorteo.trim()
+    ? src.tipoSorteo.trim()
+    : undefined
   const primerPremio = normalizeNationalCode(src.primerPremio, 5)
   const rawSegundo = normalizeNationalCode(src.segundoPremio, 5)
   const segundoPremio = rawSegundo || undefined
+  const rawTercer = normalizeNationalCode(src.tercerPremio, 5)
+  const tercerPremio = rawTercer || undefined
+  const cuartosPremios = normalizeNationalExtractionList(src.cuartosPremios, 5)
+  const quintosPremios = normalizeNationalExtractionList(src.quintosPremios, 5)
+  const pedreas = normalizeNationalExtractionList(src.pedreas, 5)
   const fraccionEspecial = parseOptionalIntField(src.fraccionEspecial)
   const serieEspecial = parseOptionalIntField(src.serieEspecial)
   const extracciones4 = normalizeNationalExtractionList(src.extracciones4, 4)
@@ -97,8 +108,13 @@ const parseNacionalDrawData = (rec: Record<string, unknown>): DatosSorteoNaciona
   const precioDecimo = parseOptionalIntField(src.precioDecimo)
 
   return {
+    ...(tipoSorteo ? { tipoSorteo } : {}),
     primerPremio,
     segundoPremio,
+    ...(tercerPremio ? { tercerPremio } : {}),
+    ...(cuartosPremios ? { cuartosPremios } : {}),
+    ...(quintosPremios ? { quintosPremios } : {}),
+    ...(pedreas ? { pedreas } : {}),
     fraccionEspecial,
     serieEspecial,
     extracciones4,
@@ -128,10 +144,13 @@ export function useTicketVerification(options: VerificationOptions = {}) {
   const isReady = computed(() => sorteosStore.cargado)
   const {
     isSyncingOfficial,
+    isCheckingPrizes,
     isOfflineMode,
     officialUpdatedAt,
     officialStatus,
-    officialExtrasById
+    officialExtrasById,
+    lastVerificationAt,
+    lastVerificationSummary
   } = storeToRefs(sorteosStore)
 
   /**
@@ -329,6 +348,189 @@ export function useTicketVerification(options: VerificationOptions = {}) {
     uncollectedPrizes.value.filter(item => item.claim.isExpiringSoon || item.claim.isExpired)
   )
 
+  const upgradeableCheckedTickets = computed<EnrichedProposal[]>(() => {
+    const list: EnrichedProposal[] = []
+    for (const checkable of checkableTickets.value) {
+      if (checkable.estadoActual === 'pendiente') continue
+      const ticket = ticketsById.value.get(checkable.ticketId ?? checkable.id)
+      if (!ticket || ticket.collected) continue
+
+      const draw = drawsById.value.get(idSorteo(checkable.juego, checkable.fechaSorteo))
+      if (!draw || draw.origen === 'ocr') continue
+
+      const res = comprobarBoleto(checkable, draw)
+      if (res.estado === 'revisar' || res.importePendiente) continue
+
+      const isMultiDraw = getTicketDrawDates(ticket).length > 1
+      const currentPrize = isMultiDraw
+        ? (ticket.drawResults?.[draw.fecha]?.prize ?? 0)
+        : (ticket.prize ?? 0)
+
+      if (res.premioTotal > currentPrize + 0.001) {
+        list.push({ result: res, ticket, checkable, draw })
+      }
+    }
+    return list
+  })
+
+  const pendingVerificationCount = computed(() =>
+    proposals.value.length + withoutResult.value.length + upgradeableCheckedTickets.value.length
+  )
+
+  const hasPendingVerification = computed(() => pendingVerificationCount.value > 0)
+
+  const winningTickets = computed<LotteryTicket[]>(() =>
+    lotteryStore.tickets.filter(t => t.status === 'won' || t.status === 'refund')
+  )
+
+  const uncollectedWinningTickets = computed<LotteryTicket[]>(() =>
+    winningTickets.value.filter(t => !t.collected)
+  )
+
+  const winningTotalAmount = computed(() =>
+    Math.round(winningTickets.value.reduce((sum, t) => sum + (Number(t.prize) || 0), 0) * 100) / 100
+  )
+
+  const uncollectedWinningTotalAmount = computed(() =>
+    Math.round(uncollectedWinningTickets.value.reduce((sum, t) => sum + (Number(t.prize) || 0), 0) * 100) / 100
+  )
+
+  /**
+   * Automatically applies all unambiguous pending proposals and upgrades any uncollected
+   * checked ticket whose official draw now yields a strictly higher verified prize.
+   */
+  async function runAutomaticVerificationPass(): Promise<AutoVerificationSummary> {
+    let checkedCount = 0
+    let wonCount = 0
+    let refundCount = 0
+    let lostCount = 0
+    let upgradedCount = 0
+    let skippedReviewCount = 0
+    let totalPrizeFound = 0
+
+    await Promise.all([
+      lotteryStore.loadTickets(),
+      sorteosStore.cargar()
+    ])
+
+    const proposalSnapshot = [...proposals.value]
+    for (const item of proposalSnapshot) {
+      const { result, ticket, draw } = item
+      if (result.estado === 'revisar' || result.importePendiente || draw.origen === 'ocr') {
+        skippedReviewCount += 1
+        continue
+      }
+      const mappedStatus = mapVerificationStateToTicketStatus(result.estado)
+      const isMultiDraw = getTicketDrawDates(ticket).length > 1
+      await lotteryStore.applyVerificationResult(ticket.id, mappedStatus, result.premioTotal, {
+        markVerified: false,
+        ...(isMultiDraw ? { drawDate: draw.fecha } : {})
+      })
+      checkedCount += 1
+      if (mappedStatus === 'won') {
+        wonCount += 1
+        totalPrizeFound += result.premioTotal
+      } else if (mappedStatus === 'refund') {
+        refundCount += 1
+        totalPrizeFound += result.premioTotal
+      } else if (mappedStatus === 'lost') {
+        lostCount += 1
+      }
+    }
+
+    const upgradeSnapshot = [...upgradeableCheckedTickets.value]
+    for (const item of upgradeSnapshot) {
+      const { result, ticket, draw } = item
+      const mappedStatus = mapVerificationStateToTicketStatus(result.estado)
+      const isMultiDraw = getTicketDrawDates(ticket).length > 1
+      await lotteryStore.applyVerificationResult(ticket.id, mappedStatus, result.premioTotal, {
+        markVerified: false,
+        ...(isMultiDraw ? { drawDate: draw.fecha } : {})
+      })
+      upgradedCount += 1
+      checkedCount += 1
+      if (mappedStatus === 'won') {
+        wonCount += 1
+        totalPrizeFound += result.premioTotal
+      } else if (mappedStatus === 'refund') {
+        refundCount += 1
+        totalPrizeFound += result.premioTotal
+      }
+    }
+
+    const summary: AutoVerificationSummary = {
+      checkedCount,
+      wonCount,
+      refundCount,
+      lostCount,
+      upgradedCount,
+      skippedReviewCount,
+      pendingWithoutResultCount: withoutResult.value.length,
+      totalPrizeFound: Math.round(totalPrizeFound * 100) / 100,
+      ranAt: new Date().toISOString()
+    }
+    lastVerificationAt.value = summary.ranAt
+    lastVerificationSummary.value = summary
+    return summary
+  }
+
+  async function applyAutomaticVerification(): Promise<AutoVerificationSummary> {
+    if (inFlightAutoVerify) {
+      rerunAutoVerifyRequested = true
+      return await inFlightAutoVerify
+    }
+
+    isCheckingPrizes.value = true
+    const run = (async (): Promise<AutoVerificationSummary> => {
+      let summary = await runAutomaticVerificationPass()
+      while (rerunAutoVerifyRequested) {
+        rerunAutoVerifyRequested = false
+        const extra = await runAutomaticVerificationPass()
+        summary = {
+          checkedCount: summary.checkedCount + extra.checkedCount,
+          wonCount: summary.wonCount + extra.wonCount,
+          refundCount: summary.refundCount + extra.refundCount,
+          lostCount: summary.lostCount + extra.lostCount,
+          upgradedCount: summary.upgradedCount + extra.upgradedCount,
+          skippedReviewCount: extra.skippedReviewCount,
+          pendingWithoutResultCount: extra.pendingWithoutResultCount,
+          totalPrizeFound: Math.round((summary.totalPrizeFound + extra.totalPrizeFound) * 100) / 100,
+          ranAt: extra.ranAt
+        }
+        lastVerificationSummary.value = summary
+      }
+      return summary
+    })()
+
+    inFlightAutoVerify = run
+    try {
+      return await run
+    } finally {
+      inFlightAutoVerify = null
+      rerunAutoVerifyRequested = false
+      isCheckingPrizes.value = false
+    }
+  }
+
+  /**
+   * Syncs official results (forced or staleness-gated) and immediately runs automatic verification.
+   */
+  async function verifyTicketsNow(opts?: {
+    forceSync?: boolean
+    feedUrl?: string
+  }): Promise<AutoVerificationSummary> {
+    await Promise.all([
+      lotteryStore.loadTickets(),
+      sorteosStore.cargar()
+    ])
+    if (opts?.forceSync) {
+      await syncOfficialResults(opts.feedUrl)
+    } else {
+      await syncOfficialResultsIfStale({ feedUrl: opts?.feedUrl })
+    }
+    return await applyAutomaticVerification()
+  }
+
   /**
    * Validates and persists a single draw result, immediately updating proposals.
    */
@@ -423,6 +625,9 @@ export function useTicketVerification(options: VerificationOptions = {}) {
             ...(FIVE_DIGITS_RE.test(nacional!.primerPremio) ? [Number(nacional!.primerPremio)] : []),
             ...(nacional!.segundoPremio && FIVE_DIGITS_RE.test(nacional!.segundoPremio)
               ? [Number(nacional!.segundoPremio)]
+              : []),
+            ...(nacional!.tercerPremio && FIVE_DIGITS_RE.test(nacional!.tercerPremio)
+              ? [Number(nacional!.tercerPremio)]
               : [])
           ]
         : (Array.isArray(rec.numeros) ? rec.numeros.map(Number) : [])
@@ -526,20 +731,32 @@ export function useTicketVerification(options: VerificationOptions = {}) {
     isLoading,
     isReady,
     isSyncingOfficial,
+    isCheckingPrizes,
     isOfflineMode,
     officialUpdatedAt,
     officialStatus,
     officialExtrasById,
     officialFeedByGame,
+    lastVerificationAt,
+    lastVerificationSummary,
     draws: computed(() => sorteosStore.lista),
     proposals,
     withoutResult,
+    upgradeableCheckedTickets,
+    pendingVerificationCount,
+    hasPendingVerification,
+    winningTickets,
+    uncollectedWinningTickets,
+    winningTotalAmount,
+    uncollectedWinningTotalAmount,
     futureCount,
     uncollectedPrizes,
     expiringSoonPrizes,
     initialize,
     syncOfficialResults,
     syncOfficialResultsIfStale,
+    applyAutomaticVerification,
+    verifyTicketsNow,
     saveDrawResult,
     importDrawsFromJson,
     confirmProposal,

@@ -96,6 +96,13 @@ export function validarSorteo(s: Sorteo, regla: ReglaJuego): string[] {
         errores.push('Sorteo: el 2º premio no puede coincidir con el 1º premio')
       }
     }
+    if (d.tercerPremio !== undefined && d.tercerPremio !== '') {
+      if (!FIVE_DIGITS_RE.test(d.tercerPremio)) {
+        errores.push('Sorteo: el 3º premio debe tener exactamente 5 cifras')
+      } else if (d.tercerPremio === d.primerPremio || d.tercerPremio === d.segundoPremio) {
+        errores.push('Sorteo: el 3º premio no puede coincidir con el 1º o 2º premio')
+      }
+    }
     const hasFrac = d.fraccionEspecial !== undefined
     const hasSerie = d.serieEspecial !== undefined
     if (hasFrac !== hasSerie) {
@@ -109,6 +116,9 @@ export function validarSorteo(s: Sorteo, regla: ReglaJuego): string[] {
       }
     }
     errores.push(
+      ...validateNationalExtractions(d.cuartosPremios, FIVE_DIGITS_RE, 'cuartos premios'),
+      ...validateNationalExtractions(d.quintosPremios, FIVE_DIGITS_RE, 'quintos premios'),
+      ...validateNationalExtractions(d.pedreas, FIVE_DIGITS_RE, 'pedreas'),
       ...validateNationalExtractions(d.extracciones4, FOUR_DIGITS_RE, 'extracciones de 4 cifras'),
       ...validateNationalExtractions(d.extracciones3, THREE_DIGITS_RE, 'extracciones de 3 cifras'),
       ...validateNationalExtractions(d.extracciones2, TWO_DIGITS_RE, 'extracciones de 2 cifras'),

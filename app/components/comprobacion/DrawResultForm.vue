@@ -35,8 +35,13 @@ const complementary = ref<string>('')
 const refundNumber = ref<string>('')
 
 // Lotería Nacional fields
+const nationalTipoSorteo = ref<string>('')
 const nationalFirstPrize = ref<string>('')
 const nationalSecondPrize = ref<string>('')
+const nationalThirdPrize = ref<string>('')
+const nationalFourthPrizesText = ref<string>('')
+const nationalFifthPrizesText = ref<string>('')
+const nationalPedreasText = ref<string>('')
 const nationalSpecialFrac = ref<string>('')
 const nationalSpecialSerie = ref<string>('')
 const nationalExtraRefunds = ref<string[]>(['', ''])
@@ -93,6 +98,7 @@ const resetPrizeInputs = (existingPrizes?: PremioCategoria[]) => {
 
 const applyNationalPreset = (presetKey: NacionalDrawPresetKey) => {
   const preset = NACIONAL_PRIZE_PRESETS[presetKey]
+  nationalTipoSorteo.value = presetKey
   nationalTicketPrice.value = String(preset.precioDecimo)
   const next: Record<string, string> = {}
   for (const cat of prizeCategories.value) {
@@ -105,8 +111,13 @@ const applyNationalPreset = (presetKey: NacionalDrawPresetKey) => {
 const syncFieldsForGame = (game: JuegoComprobable, existing?: Sorteo | null) => {
   if (game === 'nacional') {
     const nat = existing?.nacional
+    nationalTipoSorteo.value = nat?.tipoSorteo ?? ''
     nationalFirstPrize.value = nat?.primerPremio ?? ''
     nationalSecondPrize.value = nat?.segundoPremio ?? ''
+    nationalThirdPrize.value = nat?.tercerPremio ?? ''
+    nationalFourthPrizesText.value = (nat?.cuartosPremios ?? []).join(', ')
+    nationalFifthPrizesText.value = (nat?.quintosPremios ?? []).join(', ')
+    nationalPedreasText.value = (nat?.pedreas ?? []).join(', ')
     nationalSpecialFrac.value = nat?.fraccionEspecial !== undefined ? String(nat.fraccionEspecial) : ''
     nationalSpecialSerie.value = nat?.serieEspecial !== undefined ? String(nat.serieEspecial) : ''
     const p1LastDigit = nat?.primerPremio && /^\d{5}$/.test(nat.primerPremio)
@@ -236,6 +247,7 @@ const handleSubmit = async () => {
   if (selectedGame.value === 'nacional') {
     const p1 = nationalFirstPrize.value.trim()
     const p2 = nationalSecondPrize.value.trim()
+    const p3 = nationalThirdPrize.value.trim()
     const parsedPrice = parseOptionalDecimal(nationalTicketPrice.value)
     if (Number.isNaN(parsedPrice)) {
       errors.push('Precio por décimo inválido.')
@@ -252,9 +264,20 @@ const handleSubmit = async () => {
       ...extraRefunds
     ]))
 
+    const inferredTipoSorteo = nationalTipoSorteo.value
+      || (drawDate.value.endsWith('-12-22') ? 'navidad' : (drawDate.value.endsWith('-01-06') ? 'nino' : undefined))
+    const cuartosPremios = parseExtractionTokens(nationalFourthPrizesText.value)
+    const quintosPremios = parseExtractionTokens(nationalFifthPrizesText.value)
+    const pedreas = parseExtractionTokens(nationalPedreasText.value)
+
     const nationalData: DatosSorteoNacional = {
+      ...(inferredTipoSorteo ? { tipoSorteo: inferredTipoSorteo } : {}),
       primerPremio: p1,
       segundoPremio: p2 || undefined,
+      ...(p3 ? { tercerPremio: p3 } : {}),
+      ...(cuartosPremios.length > 0 ? { cuartosPremios } : {}),
+      ...(quintosPremios.length > 0 ? { quintosPremios } : {}),
+      ...(pedreas.length > 0 ? { pedreas } : {}),
       fraccionEspecial: parseOptionalInt(nationalSpecialFrac.value),
       serieEspecial: parseOptionalInt(nationalSpecialSerie.value),
       extracciones4: parseExtractionTokens(nationalExtr4Text.value),
@@ -270,7 +293,8 @@ const handleSubmit = async () => {
       fecha: drawDate.value,
       numeros: [
         ...(/^\d{5}$/.test(p1) ? [Number(p1)] : []),
-        ...(/^\d{5}$/.test(p2) ? [Number(p2)] : [])
+        ...(/^\d{5}$/.test(p2) ? [Number(p2)] : []),
+        ...(/^\d{5}$/.test(p3) ? [Number(p3)] : [])
       ],
       nacional: nationalData,
       premios,
@@ -408,10 +432,26 @@ const handleSubmit = async () => {
             label="Especial (12 €)"
             @click="applyNationalPreset('especial')"
           />
+          <UButton
+            type="button"
+            size="xs"
+            color="warning"
+            variant="subtle"
+            label="Navidad (20 €)"
+            @click="applyNationalPreset('navidad')"
+          />
+          <UButton
+            type="button"
+            size="xs"
+            color="info"
+            variant="subtle"
+            label="El Niño (20 €)"
+            @click="applyNationalPreset('nino')"
+          />
         </div>
       </div>
 
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div class="space-y-1">
           <label class="block text-xs font-bold text-gray-700 dark:text-gray-300">
             1º Premio (5 cifras) *
@@ -437,6 +477,58 @@ const handleSubmit = async () => {
             maxlength="5"
             placeholder="18902"
             class="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-gray-900 border border-blue-200 dark:border-blue-800 font-mono text-base font-black text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
+          >
+        </div>
+
+        <div class="space-y-1">
+          <label class="block text-xs font-bold text-gray-700 dark:text-gray-300">
+            3º Premio (5 cifras, opcional)
+          </label>
+          <input
+            v-model="nationalThirdPrize"
+            type="text"
+            inputmode="numeric"
+            maxlength="5"
+            placeholder="65539"
+            class="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-gray-900 border border-indigo-200 dark:border-indigo-800 font-mono text-base font-black text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
+          >
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="space-y-1">
+          <label class="block text-xs font-bold text-gray-700 dark:text-gray-300">
+            4º Premios (5 cifras, opc.)
+          </label>
+          <input
+            v-model="nationalFourthPrizesText"
+            type="text"
+            placeholder="Ej: 63042, 83256"
+            class="w-full px-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 font-mono text-xs text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
+          >
+        </div>
+
+        <div class="space-y-1">
+          <label class="block text-xs font-bold text-gray-700 dark:text-gray-300">
+            5º Premios (5 cifras, opc.)
+          </label>
+          <input
+            v-model="nationalFifthPrizesText"
+            type="text"
+            placeholder="Ej: 09445, 42599"
+            class="w-full px-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 font-mono text-xs text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
+          >
+        </div>
+
+        <div class="space-y-1">
+          <label class="block text-xs font-bold text-gray-700 dark:text-gray-300">
+            Pedreas (5 cifras, opc.)
+          </label>
+          <input
+            v-model="nationalPedreasText"
+            type="text"
+            placeholder="Ej: 05054, 12345"
+            class="w-full px-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 font-mono text-xs text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"
           >
         </div>
       </div>
